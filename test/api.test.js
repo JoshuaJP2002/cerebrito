@@ -1,0 +1,192 @@
+// Pruebas automáticas de la API. Ejecuta: npm test
+// Usan una base de datos en memoria y una IA FALSA (no gastan dinero ni internet).
+import { test, describe, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { abrirBaseDeDatos } from '../server/db.js';
+import { crearDiccionario } from '../server/diccionario.js';
+import { crearApp } from '../server/app.js';
+import { cargarSemilla } from '../server/semilla.js';
+import { normalizar } from '../server/utils.js';
+import { validarEntrada, MENSAJE_SOLO_ADULTOS } from '../server/validacion.js';
+import { crearGeneradorIA } from '../server/ia.js';
+
+const jirafa = {
+  existe: true, palabra: 'jirafa', emoji: '🦒', tipo: 'sustantivo femenino', silabas: 'ji·ra·fa',
+  apta_ninos: true,
+  simple: 'Animal con el cuello muy largo y manchas.', ejemploSimple: 'La jirafa come hojas altas.',
+  adulto: 'Mamífero rumiante africano de cuello muy largo.', ejemploAdulto: 'La jirafa habita la sabana.',
+  sinonimos: [],
+  traducciones: { en: 'giraffe', fr: 'girafe', pt: 'girafa', it: 'giraffa', de: 'Giraffe' }
+};
+
+// IA falsa: responde según el término y cuenta cuántas veces la llamaron
+function crearIAFalsa() {
+  const llamadas = [];
+  async function generar(termino) {
+    llamadas.push(termino);
+    const t = normalizar(termino);
+    if (t === 'jirafa' || t === 'jirafas') return jirafa;
+    if (t === 'groseria') return { ...jirafa, palabra: 'grosería', apta_ninos: false, simple: '', ejemploSimple: '' };
+    if (t === 'rota') return { existe: true, palabra: 'rota' }; // respuesta incompleta
+    return { existe: false };
+  }
+  return { generar, llamadas };
+}
+
+async function iniciar({ conIA = true, maxDiarias = 300 } = {}) {
+  const db = abrirBaseDeDatos(':memory:');
+  cargarSemilla(db);
+  const ia = crearIAFalsa();
+  const diccionario = crearDiccionario({ db, generar: conIA ? ia.generar : null, maxDiarias });
+  const app = crearApp({ db, diccionario, limites: { general: 1000, busquedas: 1000 } });
+  const server = await new Promise(r => { const s = app.listen(0, () => r(s)); });
+  const base = `http://127.0.0.1:${server.address().port}/api`;
+  const get = async ruta => {
+    const res = await fetch(base + ruta);
+    return { status: res.status, body: await res.json() };
+  };
+  return { db, ia, server, get };
+}
+
+describe('utilidades', () => {
+  test('normalizar quita tildes pero conserva la ñ', () => {
+    assert.equal(normalizar('  Árbol '), 'arbol');
+    assert.equal(normalizar('AÑO'), 'año');
+    assert.notEqual(normalizar('año'), normalizar('ano'));
+  });
+
+  test('validarEntrada reemplaza la definición infantil si no es apta', () => {
+    const e = validarEntrada({ ...jirafa, apta_ninos: false, simple: '', ejemploSimple: '' });
+    assert.equal(e.simple, MENSAJE_SOLO_ADULTOS);
+    assert.equal(e.ejemploSimple, '');
+  });
+
+  test('validarEntrada devuelve null si la palabra no existe', () => {
+    assert.equal(validarEntrada({ existe: false }), null);
+  });
+});
+
+describe('generador IA', () => {
+  test('sin API key devuelve null', () => {
+    assert.equal(crearGeneradorIA({ apiKey: '' }), null);
+  });
+
+  test('envía la petición correcta y lee el JSON de la respuesta', async () => {
+    let peticion;
+    const fetchFalso = async (url, opciones) => {
+      peticion = { url, opciones };
+      return new Response(JSON.stringify({ content: [{ type: 'text', text: JSON.stringify(jirafa) }] }), { status: 200 });
+    };
+    const generar = crearGeneradorIA({ apiKey: 'clave-de-prueba', fetchFn: fetchFalso });
+    const r = await generar('jirafa');
+    assert.equal(r.palabra, 'jirafa');
+    assert.equal(peticion.url, 'https://api.anthropic.com/v1/messages');
+    assert.equal(peticion.opciones.headers['x-api-key'], 'clave-de-prueba');
+    assert.equal(JSON.parse(peticion.opciones.body).model, 'claude-haiku-5-5');
+  });
+
+  test('lanza error si la API responde con error', async () => {
+    const generar = crearGeneradorIA({ apiKey: 'x', fetchFn: async () => new Response('sin saldo', { status: 400 }) });
+    await assert.rejects(generar('jirafa'), /400/);
+  });
+});
+
+describe('API con IA', () => {
+  let ctx;
+  before(async () => { ctx = await iniciar(); });
+  after(() => { ctx.server.close(); ctx.db.cerrar(); });
+
+  test('GET /salud', async () => {
+    const r = await ctx.get('/salud');
+    assert.equal(r.status, 200);
+    assert.deepEqual(r.body, { ok: true, ia: true, palabras: 30 });
+  });
+
+  test('encuentra palabras de la semilla sin llamar a la IA (y sin importar tildes)', async () => {
+    const r = await ctx.get('/palabras/arbol');
+    assert.equal(r.status, 200);
+    assert.equal(r.body.palabra.palabra, 'árbol');
+    assert.equal(r.body.palabra.id, undefined);
+    assert.equal(ctx.ia.llamadas.length, 0);
+  });
+
+  test('genera una palabra nueva, la guarda y la segunda vez sale de la base', async () => {
+    const r1 = await ctx.get('/palabras/jirafa');
+    assert.equal(r1.status, 200);
+    assert.equal(r1.body.nueva, true);
+    const r2 = await ctx.get('/palabras/Jirafa');
+    assert.equal(r2.body.nueva, false);
+    assert.equal(ctx.ia.llamadas.filter(t => normalizar(t) === 'jirafa').length, 1);
+  });
+
+  test('un plural lleva a su forma de diccionario y se recuerda como alias', async () => {
+    const r1 = await ctx.get('/palabras/jirafas');
+    assert.equal(r1.body.palabra.palabra, 'jirafa');
+    const antes = ctx.ia.llamadas.length;
+    const r2 = await ctx.get('/palabras/jirafas');
+    assert.equal(r2.body.palabra.palabra, 'jirafa');
+    assert.equal(ctx.ia.llamadas.length, antes);
+  });
+
+  test('una palabra inexistente da 404 y no se vuelve a consultar a la IA', async () => {
+    const r1 = await ctx.get('/palabras/xqzw');
+    assert.equal(r1.status, 404);
+    assert.equal(r1.body.error, 'no-existe');
+    const antes = ctx.ia.llamadas.length;
+    await ctx.get('/palabras/xqzw');
+    assert.equal(ctx.ia.llamadas.length, antes);
+  });
+
+  test('palabras no aptas para niños guardan el mensaje para adultos', async () => {
+    const r = await ctx.get('/palabras/groseria');
+    assert.equal(r.body.palabra.aptaNinos, false);
+    assert.equal(r.body.palabra.simple, MENSAJE_SOLO_ADULTOS);
+  });
+
+  test('si la IA responde algo incompleto, da 502 y no guarda nada', async () => {
+    const r = await ctx.get('/palabras/rota');
+    assert.equal(r.status, 502);
+    assert.equal(ctx.db.buscar('rota'), null);
+  });
+
+  test('rechaza términos con símbolos', async () => {
+    const r = await ctx.get('/palabras/' + encodeURIComponent('<script>'));
+    assert.equal(r.status, 400);
+  });
+
+  test('sugerencias por prefijo', async () => {
+    const r = await ctx.get('/sugerencias?q=ma');
+    assert.ok(r.body.some(s => s.palabra === 'mariposa'));
+  });
+
+  test('lista paginada y filtrada por letra', async () => {
+    const r = await ctx.get('/palabras?letra=c&limite=2&pagina=1');
+    assert.equal(r.body.palabras.length, 2);
+    assert.ok(r.body.total >= 6);
+    assert.ok(r.body.palabras.every(p => normalizar(p.palabra).startsWith('c')));
+  });
+
+  test('palabra del día', async () => {
+    const r = await ctx.get('/palabra-del-dia');
+    assert.equal(r.status, 200);
+    assert.ok(r.body.palabra.palabra);
+  });
+});
+
+describe('API sin IA y con límite', () => {
+  test('sin API key responde sin-ia para palabras nuevas', async () => {
+    const ctx = await iniciar({ conIA: false });
+    const r = await ctx.get('/palabras/jirafa');
+    assert.equal(r.status, 404);
+    assert.equal(r.body.error, 'sin-ia');
+    ctx.server.close(); ctx.db.cerrar();
+  });
+
+  test('respeta el límite diario de palabras nuevas', async () => {
+    const ctx = await iniciar({ maxDiarias: 1 });
+    await ctx.get('/palabras/jirafa');
+    const r = await ctx.get('/palabras/groseria');
+    assert.equal(r.status, 429);
+    ctx.server.close(); ctx.db.cerrar();
+  });
+});

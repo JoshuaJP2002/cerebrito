@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Cerebrito · Diccionario para todas las edades</title>
+  <meta name="description" content="Diccionario con definiciones para niños, jóvenes y adultos, y traducciones a varios idiomas.">
+  <meta name="theme-color" content="#FFD6E0">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🧠</text></svg>">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600&family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Saltar al contenido</a>
+
+  <header class="topbar">
+    <a class="brand" href="#/" aria-label="Cerebrito, inicio">
+      <span class="brand-icon" aria-hidden="true">🧠</span>
+      <span class="brand-name">Cerebrito</span>
+    </a>
+    <nav class="nav" aria-label="Principal">
+      <a href="#/" data-nav="inicio">🔎 <span>Buscar</span></a>
+      <a href="#/explorar" data-nav="explorar">🧭 <span>Explorar</span></a>
+      <a href="#/favoritos" data-nav="favoritos">💖 <span>Favoritos</span></a>
+    </nav>
+  </header>
+
+  <main id="main">
+    <!-- ===== Vista: Inicio / Buscar ===== -->
+    <section id="view-inicio" class="view">
+      <div class="hero">
+        <span id="mode-badge" class="mode-badge" role="status"></span>
+        <h1>Descubre qué significan las palabras</h1>
+        <p class="hero-sub">Definiciones fáciles para niños y jóvenes, definiciones completas para adultos y traducciones a varios idiomas.</p>
+
+        <form id="search-form" class="search" role="search" autocomplete="off">
+          <label for="search-input" class="sr-only">Buscar una palabra</label>
+          <input id="search-input" type="search" placeholder="Escribe una palabra… ej. mariposa" maxlength="40"
+                 role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="suggestions">
+          <button type="submit" class="btn-primary">Buscar</button>
+          <ul id="suggestions" class="suggestions" role="listbox" hidden></ul>
+        </form>
+
+        <div class="controls">
+          <div class="control-group">
+            <span class="control-label" id="level-label">¿Para quién es la definición?</span>
+            <div id="levels" class="segmented" role="radiogroup" aria-labelledby="level-label">
+              <button type="button" role="radio" data-level="kids">🧒 Niños y jóvenes</button>
+              <button type="button" role="radio" data-level="adults">🧑 Adultos</button>
+              <button type="button" role="radio" data-level="both">✨ Ambos</button>
+            </div>
+          </div>
+          <div class="control-group">
+            <span class="control-label" id="langs-label">Traducir a:</span>
+            <div id="langs" class="chips" role="group" aria-labelledby="langs-label"></div>
+          </div>
+        </div>
+
+        <div class="hero-extra">
+          <div id="recent" class="recent"></div>
+          <button type="button" id="random-btn" class="btn-soft">🎲 Palabra al azar</button>
+        </div>
+      </div>
+
+      <div id="result" class="result" aria-live="polite"></div>
+    </section>
+
+    <!-- ===== Vista: Explorar ===== -->
+    <section id="view-explorar" class="view" hidden>
+      <div class="panel-head">
+        <h1>Explorar palabras</h1>
+        <p class="hero-sub"><span id="word-count">0</span> palabras con definición para cada edad.</p>
+      </div>
+      <div id="alphabet" class="alphabet" role="group" aria-label="Filtrar por letra"></div>
+      <div id="explore-grid" class="grid"></div>
+      <div class="more-wrap">
+        <button type="button" id="explore-more" class="btn-soft" hidden>⬇️ Cargar más palabras</button>
+      </div>
+    </section>
+
+    <!-- ===== Vista: Favoritos ===== -->
+    <section id="view-favoritos" class="view" hidden>
+      <div class="panel-head">
+        <h1>Mis favoritos</h1>
+        <p class="hero-sub">Las palabras que guardaste se quedan en este dispositivo.</p>
+      </div>
+      <div id="fav-grid" class="grid"></div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <p>Hecho con 💜 por <strong>Joshua Jimenez</strong> · Las palabras nuevas se generan con IA · Traducciones de respaldo vía <a href="https://mymemory.translated.net/" target="_blank" rel="noopener">MyMemory</a></p>
+  </footer>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script src="js/data.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

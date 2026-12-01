@@ -1,0 +1,156 @@
+# 🧠 Cerebrito: diccionario para todas las edades
+
+Diccionario web en español que explica cada palabra de **dos formas**:
+
+- 🧒 **Para niños y jóvenes**: definiciones cortas, claras y con ejemplos cotidianos.
+- 🧑 **Para adultos**: definiciones completas y precisas.
+
+Traduce cada palabra a **inglés, francés, portugués, italiano y alemán** y la lee en voz alta.
+Cuando alguien busca una palabra que aún no existe, **el servidor la genera con IA, la valida y la guarda**. Así el diccionario crece solo con cada búsqueda.
+
+> 🔗 **Demo en vivo:** `https://TU-SERVIDOR.onrender.com` *(actualiza este enlace después de publicarla)*
+
+![Captura de Cerebrito](docs/captura.png)
+
+---
+
+## ✨ Funcionalidades
+
+| Función | Descripción |
+|---|---|
+| 🔎 Búsqueda inteligente | Autocompletado, ignora tildes (`arbol` → *árbol*) y conserva la ñ |
+| 🤖 Palabras ilimitadas | Si la palabra no está guardada, se genera con la API de Claude y se guarda en SQLite |
+| 🔁 Formas flexionadas | `perros` lleva a *perro*, `corriendo` lleva a *correr* (se guardan como alias) |
+| 🧒🧑 Selector de nivel | Definición para niños y jóvenes, para adultos, o **ambas** |
+| 🛡️ Contenido seguro | Las palabras no aptas para niños muestran un mensaje para adultos en vez de la definición infantil |
+| 🌍 Traducciones | Elige en qué idiomas verlas |
+| 🔊 Pronunciación | Web Speech API |
+| 💖 Favoritos e historial | Guardados en el navegador (`localStorage`) |
+| 🧭 Explorar A–Z | Lista paginada con botón "Cargar más" |
+| 📦 Modo sin servidor | Si abres solo el HTML, funciona con las 30 palabras de `data.js` |
+| 📱 Responsive y accesible | Celular, tableta y computadora · ARIA · foco visible |
+
+## 🏗️ Arquitectura
+
+```
+Navegador (HTML/CSS/JS)
+   │  fetch /api/palabras/jirafa
+   ▼
+Servidor Express ──► ¿Está en SQLite? ──sí──► responde al instante
+                          │ no
+                          ▼
+                    API de Claude (IA) ──► valida el JSON ──► guarda en SQLite ──► responde
+```
+
+## 🛠️ Tecnologías
+
+- **Frontend:** HTML5, CSS3 (Grid, Flexbox, variables, `clamp()`), JavaScript ES6+ sin frameworks
+- **Backend:** Node.js 22+, Express 5, SQLite (`node:sqlite`, incluido en Node)
+- **IA:** API de Claude (modelo Haiku), con salida JSON validada
+- **Seguridad:** Helmet (CSP y cabeceras), límite de peticiones por IP, validación de entrada, límite diario de gasto, clave de API en `.env`
+- **Pruebas:** `node:test` (19 pruebas con base de datos en memoria e IA falsa)
+
+## 📁 Estructura
+
+```
+cerebrito/
+├── public/               # Frontend
+│   ├── index.html
+│   ├── css/styles.css
+│   └── js/
+│       ├── app.js        # Lógica (modo servidor o local)
+│       └── data.js       # 30 palabras iniciales (también sirven de semilla)
+├── server/               # Backend
+│   ├── index.js          # Arranque (npm start)
+│   ├── app.js            # Rutas de la API y seguridad
+│   ├── diccionario.js    # Buscar → generar → guardar
+│   ├── ia.js             # Conexión con la API de Claude
+│   ├── validacion.js     # Revisa lo que devuelve la IA
+│   ├── db.js             # Base de datos SQLite
+│   ├── semilla.js        # Carga las palabras iniciales
+│   └── utils.js
+├── test/api.test.js
+├── .env.example
+└── package.json
+```
+
+## 🚀 Cómo ejecutarla
+
+Requisito: **Node.js 22.13 o superior**.
+
+```bash
+npm install
+cp .env.example .env      # en Windows: copy .env.example .env
+```
+
+Abre `.env` y pega tu clave en `ANTHROPIC_API_KEY` (créala en https://console.anthropic.com).
+Sin clave también funciona, pero solo con las palabras ya guardadas.
+
+```bash
+npm run dev     # se reinicia solo cuando guardas cambios
+# o
+npm start
+```
+
+Entra a **http://localhost:3000**.
+
+> ⚠️ Abre la app desde `localhost:3000`, no con Live Server. Live Server no tiene la API y la app pasaría al modo sin servidor.
+
+## 🔌 API
+
+| Método | Ruta | Descripción |
+|---|---|---|
+| GET | `/api/salud` | Estado: `{ ok, ia, palabras }` |
+| GET | `/api/palabras/:termino` | Busca (o genera) una palabra |
+| GET | `/api/palabras?letra=a&pagina=1&limite=24` | Lista paginada |
+| GET | `/api/sugerencias?q=ma` | Autocompletado |
+| GET | `/api/letras` | Letras disponibles |
+| GET | `/api/palabra-del-dia` | Palabra del día |
+| GET | `/api/aleatoria` | Palabra al azar |
+
+Respuestas de error: `400` término inválido · `404` `no-existe` / `sin-ia` · `429` límite · `502` error de la IA.
+
+## 🧪 Pruebas
+
+```bash
+npm test
+```
+
+Las pruebas usan una base de datos en memoria y una IA falsa, así que no gastan dinero ni necesitan internet.
+
+## 🌍 Publicarla
+
+GitHub Pages solo sirve archivos estáticos, así que el servidor necesita un hosting de Node:
+
+1. Sube el proyecto a GitHub (el `.gitignore` ya excluye `.env`, `node_modules` y la base de datos).
+2. En **Render** (o Railway): *New → Web Service* → conecta el repositorio.
+   - Build: `npm install` · Start: `npm start`
+   - Variables de entorno: `ANTHROPIC_API_KEY`, `CONFIAR_PROXY=true`, `MAX_PALABRAS_NUEVAS_DIA`
+3. Para que las palabras guardadas no se borren al reiniciar, añade un **disco persistente** y apunta `RUTA_BD` a él (ej. `/data/cerebrito.db`).
+
+## 💰 Control de gastos
+
+- Cada palabra se genera **una sola vez** y luego sale gratis de la base de datos.
+- `MAX_PALABRAS_NUEVAS_DIA` limita cuántas palabras nuevas se crean al día.
+- Las palabras inexistentes se recuerdan 30 días para no volver a consultarlas.
+- Límite de 30 búsquedas por minuto por IP.
+- Configura también un límite de gasto mensual en la consola de Anthropic.
+
+## ➕ Agregar palabras a mano
+
+Agrégalas en `public/js/data.js` con el molde de las demás. Se cargan cuando la base de datos está vacía (borra `cerebrito.db` para recargarla).
+
+## 🗺️ Próximos pasos
+
+- [ ] Panel de administración para revisar y corregir las palabras generadas
+- [ ] Modo oscuro
+- [ ] PWA instalable y uso sin internet
+- [ ] Juegos de vocabulario para niños
+
+## 📄 Licencia
+
+MIT
+
+---
+
+Hecho con 💜 por **Joshua Jimenez**

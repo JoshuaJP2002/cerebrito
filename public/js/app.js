@@ -1,0 +1,645 @@
+/* =========================================================
+   Cerebrito — lógica del frontend (JavaScript sin frameworks)
+   Funciona en dos modos:
+   - SERVIDOR: si encuentra la API (/api), usa la base de datos y la IA.
+   - LOCAL: si abres el HTML solo, usa las 30 palabras de data.js.
+   ========================================================= */
+(() => {
+  'use strict';
+
+  // ---------- Configuración ----------
+  // Si publicas el frontend en otro dominio (ej. GitHub Pages), define antes de este script:
+  // <script>window.CEREBRITO_API = 'https://tu-servidor.onrender.com'</script>
+  const API_BASE = String(window.CEREBRITO_API || '').replace(/\/$/, '');
+
+  const LANGS = {
+    en: { nombre: 'Inglés',    bandera: '🇬🇧', voz: 'en-US' },
+    fr: { nombre: 'Francés',   bandera: '🇫🇷', voz: 'fr-FR' },
+    pt: { nombre: 'Portugués', bandera: '🇧🇷', voz: 'pt-BR' },
+    it: { nombre: 'Italiano',  bandera: '🇮🇹', voz: 'it-IT' },
+    de: { nombre: 'Alemán',    bandera: '🇩🇪', voz: 'de-DE' }
+  };
+  const VALID_QUERY = /^\p{L}[\p{L}\s'-]{0,39}$/u;
+  const POR_PAGINA = 24;
+
+  const store = {
+    get(key, fallback) {
+      try { const v = localStorage.getItem(key); return v ? JSON.parse(v) : fallback; }
+      catch { return fallback; }
+    },
+    set(key, value) {
+      try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* sin almacenamiento */ }
+    }
+  };
+
+  // ---------- Utilidades ----------
+  const $ = (sel, el = document) => el.querySelector(sel);
+  const $$ = (sel, el = document) => [...el.querySelectorAll(sel)];
+  const norm = s => String(s).trim().toLowerCase().normalize('NFD')
+    .replace(/ñ/g, 'ñ').replace(/[̀-ͯ]/g, '');
+  const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const mini = w => ({ palabra: w.palabra, emoji: w.emoji, tipo: w.tipo, simple: w.simple, adulto: w.adulto });
+
+  const LOCAL_WORDS = [...(window.PALABRAS || [])].sort((a, b) => a.palabra.localeCompare(b.palabra, 'es'));
+  const LOCAL_BY_KEY = new Map(LOCAL_WORDS.map(w => [norm(w.palabra), w]));
+  const firstLetter = w => norm(w.palabra)[0].toUpperCase();
+
+  function levenshtein(a, b) {
+    const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)]);
+    for (let j = 1; j <= b.length; j++) d[0][j] = j;
+    for (let i = 1; i <= a.length; i++) {
+      for (let j = 1; j <= b.length; j++) {
+        d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      }
+    }
+    return d[a.length][b.length];
+  }
+
+  // Favoritos guardados como objetos pequeños (las versiones anteriores guardaban solo el texto)
+  const favsGuardados = store.get('favoritos', [])
+    .map(f => (typeof f === 'string' ? (LOCAL_BY_KEY.get(norm(f)) && mini(LOCAL_BY_KEY.get(norm(f)))) : f))
+    .filter(Boolean);
+
+  const state = {
+    modo: 'local',                                  // 'servidor' | 'local'
+    ia: false,
+    total: LOCAL_WORDS.length,
+    level: store.get('nivel', 'both'),              // kids | adults | both
+    langs: store.get('idiomas', ['en', 'fr', 'pt']),
+    favs: favsGuardados,
+    recent: store.get('recientes', []),
+    explore: { letra: 'Todas', pagina: 1, paginas: 1, palabras: [], letras: [] },
+    current: { type: 'loading', q: '' }
+  };
+
+  const els = {
+    form: $('#search-form'), input: $('#search-input'), sugg: $('#suggestions'),
+    levels: $('#levels'), langs: $('#langs'), recent: $('#recent'), random: $('#random-btn'),
+    result: $('#result'), alphabet: $('#alphabet'), exploreGrid: $('#explore-grid'),
+    exploreMore: $('#explore-more'), favGrid: $('#fav-grid'), count: $('#word-count'),
+    toast: $('#toast'), modeBadge: $('#mode-badge')
+  };
+
+  let toastTimer;
+  function toast(msg) {
+    els.toast.textContent = msg;
+    els.toast.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => els.toast.classList.remove('show'), 2400);
+  }
+
+  function speak(text, lang = 'es-ES') {
+    if (!('speechSynthesis' in window)) return toast('Tu navegador no puede leer en voz alta 😕');
+    speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = lang;
+    u.rate = 0.9;
+    speechSynthesis.speak(u);
+  }
+
+  async function getJSON(ruta, opciones = {}) {
+    const res = await fetch(API_BASE + ruta, opciones);
+    let body = null;
+    try { body = await res.json(); } catch { /* respuesta sin JSON */ }
+    return { status: res.status, ok: res.ok, body };
+  }
+
+  // =========================================================
+  //  FUENTE DE DATOS: servidor o local
+  // =========================================================
+  const Fuente = {
+    async detectar() {
+      if (location.protocol === 'file:' && !API_BASE) return;
+      try {
+        const r = await getJSON('/api/salud', { signal: AbortSignal.timeout(3000) });
+        if (r.ok && r.body && r.body.ok === true) {
+          state.modo = 'servidor';
+          state.ia = r.body.ia;
+          state.total = r.body.palabras;
+        }
+      } catch { /* sin servidor: modo local */ }
+    },
+
+    /** Devuelve { tipo: 'ok'|'no-existe'|'sin-ia'|'limite'|'error', palabra?, nueva?, sugerencias?, mensaje? } */
+    async buscar(q) {
+      if (state.modo === 'servidor') {
+        try {
+          const r = await getJSON(`/api/palabras/${encodeURIComponent(q)}`);
+          if (r.ok) {
+            if (r.body.nueva) state.total++;
+            return { tipo: 'ok', palabra: r.body.palabra, nueva: r.body.nueva };
+          }
+          const b = r.body || {};
+          const tipo = ['no-existe', 'sin-ia', 'limite-diario'].includes(b.error)
+            ? (b.error === 'limite-diario' ? 'limite' : b.error) : 'error';
+          return { tipo, mensaje: b.mensaje, sugerencias: b.sugerencias || [] };
+        } catch {
+          return { tipo: 'error', mensaje: 'No pudimos conectar con el servidor.', sugerencias: [] };
+        }
+      }
+      const w = LOCAL_BY_KEY.get(norm(q));
+      if (w) return { tipo: 'ok', palabra: w, nueva: false };
+      return { tipo: 'sin-ia', sugerencias: Fuente.similaresLocal(q) };
+    },
+
+    similaresLocal(q, max = 4) {
+      const k = norm(q);
+      const limite = Math.max(2, Math.floor(k.length / 3));
+      return LOCAL_WORDS.map(w => ({ w, d: levenshtein(k, norm(w.palabra)) }))
+        .filter(x => x.d <= limite).sort((a, b) => a.d - b.d).slice(0, max).map(x => mini(x.w));
+    },
+
+    async sugerencias(q, signal) {
+      const k = norm(q);
+      if (state.modo === 'servidor') {
+        const r = await getJSON(`/api/sugerencias?q=${encodeURIComponent(q)}`, { signal });
+        return r.ok ? r.body : [];
+      }
+      const starts = LOCAL_WORDS.filter(w => norm(w.palabra).startsWith(k));
+      const contains = LOCAL_WORDS.filter(w => !norm(w.palabra).startsWith(k) && norm(w.palabra).includes(k));
+      return [...starts, ...contains].slice(0, 6);
+    },
+
+    async letras() {
+      if (state.modo === 'servidor') {
+        const r = await getJSON('/api/letras');
+        return r.ok ? r.body : [];
+      }
+      return [...new Set(LOCAL_WORDS.map(firstLetter))];
+    },
+
+    async listar(letra, pagina) {
+      if (state.modo === 'servidor') {
+        const l = letra === 'Todas' ? '' : letra;
+        const r = await getJSON(`/api/palabras?letra=${encodeURIComponent(l)}&pagina=${pagina}&limite=${POR_PAGINA}`);
+        return r.ok ? r.body : { total: 0, pagina: 1, paginas: 1, palabras: [] };
+      }
+      const lista = letra === 'Todas' ? LOCAL_WORDS : LOCAL_WORDS.filter(w => firstLetter(w) === letra);
+      return { total: lista.length, pagina: 1, paginas: 1, palabras: lista.map(mini) };
+    },
+
+    async delDia() {
+      if (state.modo === 'servidor') {
+        const r = await getJSON('/api/palabra-del-dia');
+        if (r.ok) return r.body.palabra;
+      }
+      const d = new Date();
+      const day = Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 864e5);
+      return LOCAL_WORDS[day % LOCAL_WORDS.length];
+    },
+
+    async aleatoria() {
+      if (state.modo === 'servidor') {
+        const r = await getJSON('/api/aleatoria');
+        if (r.ok) return r.body.palabra;
+      }
+      return LOCAL_WORDS[Math.floor(Math.random() * LOCAL_WORDS.length)];
+    }
+  };
+
+  // Traducción automática para palabras que no están en el diccionario
+  const onlineCache = new Map();
+  async function translateOnline(q) {
+    const key = norm(q);
+    if (onlineCache.has(key)) return onlineCache.get(key);
+    try {
+      const pairs = await Promise.all(Object.keys(LANGS).map(async code => {
+        const url = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(q)}&langpair=es|${code}`;
+        const res = await fetch(url);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        return [code, (data && data.responseData && data.responseData.translatedText) || '—'];
+      }));
+      const trad = Object.fromEntries(pairs);
+      onlineCache.set(key, trad);
+      return trad;
+    } catch (err) {
+      console.warn('Traducción en línea no disponible:', err);
+      return null;
+    }
+  }
+
+  // =========================================================
+  //  CONTROLES
+  // =========================================================
+  function renderMode() {
+    if (!els.modeBadge) return;
+    els.modeBadge.textContent = state.modo === 'servidor'
+      ? (state.ia ? `🤖 ${state.total} palabras · IA activa` : `🗄️ ${state.total} palabras`)
+      : `📦 Modo sin servidor · ${state.total} palabras`;
+    els.count.textContent = state.total;
+  }
+
+  function renderLevels() {
+    $$('button', els.levels).forEach(b => {
+      const on = b.dataset.level === state.level;
+      b.classList.toggle('active', on);
+      b.setAttribute('aria-checked', String(on));
+    });
+  }
+
+  function renderLangs() {
+    els.langs.innerHTML = Object.entries(LANGS).map(([code, l]) => {
+      const on = state.langs.includes(code);
+      return `<button type="button" class="chip ${on ? 'on' : ''}" data-lang-toggle="${code}" aria-pressed="${on}">${l.bandera} ${l.nombre}</button>`;
+    }).join('');
+  }
+
+  function renderRecent() {
+    els.recent.innerHTML = state.recent.length
+      ? '<span class="recent-label">Recientes:</span>' +
+        state.recent.map(r => `<button type="button" class="pill" data-word="${esc(r)}">${esc(r)}</button>`).join('')
+      : '';
+  }
+
+  function addRecent(word) {
+    state.recent = [word, ...state.recent.filter(r => norm(r) !== norm(word))].slice(0, 6);
+    store.set('recientes', state.recent);
+    renderRecent();
+  }
+
+  // =========================================================
+  //  TARJETAS
+  // =========================================================
+  const isFav = word => state.favs.some(f => f.palabra === word);
+
+  function favButton(word) {
+    const on = isFav(word);
+    return `<button class="icon-btn fav ${on ? 'on' : ''}" data-fav="${esc(word)}" aria-pressed="${on}"
+      aria-label="${on ? 'Quitar de' : 'Agregar a'} favoritos">${on ? '💖' : '🤍'}</button>`;
+  }
+
+  function definitionBlock(kind, def, example) {
+    const title = kind === 'kids' ? '🧒 Para niños y jóvenes' : '🧑 Para adultos';
+    return `
+      <div class="def def-${kind}">
+        <h3>${title}</h3>
+        <p>${esc(def)}</p>
+        ${example ? `<p class="example"><span>Ejemplo:</span> ${esc(example)}</p>` : ''}
+        <button class="mini-btn" data-speak="${esc(def)}" data-lang="es-ES">🔊 Escuchar</button>
+      </div>`;
+  }
+
+  function translationsBlock(trad) {
+    const items = state.langs.map(code => {
+      const l = LANGS[code];
+      const t = (trad && trad[code]) || '—';
+      return `
+        <li>
+          <span class="flag" aria-hidden="true">${l.bandera}</span>
+          <span class="trans-text">
+            <span class="lang">${l.nombre}</span>
+            <strong lang="${code}">${esc(t)}</strong>
+          </span>
+          <button class="icon-btn small" data-speak="${esc(t)}" data-lang="${l.voz}" aria-label="Escuchar en ${l.nombre}">🔊</button>
+        </li>`;
+    }).join('');
+    return `<section class="translations"><h3>🌍 Traducciones</h3><ul class="trans-list">${items}</ul></section>`;
+  }
+
+  function wordCard(w, badge = '') {
+    const kids = state.level !== 'adults';
+    const adults = state.level !== 'kids';
+    const synonyms = w.sinonimos && w.sinonimos.length
+      ? `<p class="synonyms"><span>Sinónimos:</span>${w.sinonimos.map(s => `<span class="pill static">${esc(s)}</span>`).join('')}</p>`
+      : '';
+    return `
+      <article class="word-card">
+        ${badge ? `<span class="badge">${badge}</span>` : ''}
+        <header class="word-head">
+          <span class="word-emoji" aria-hidden="true">${esc(w.emoji)}</span>
+          <div class="word-info">
+            <h2 class="word-title">${esc(w.palabra)}</h2>
+            <p class="word-meta"><span class="tag">${esc(w.tipo)}</span><span class="syll">${esc(w.silabas)}</span></p>
+          </div>
+          <div class="word-actions">
+            <button class="icon-btn" data-speak="${esc(w.palabra)}" data-lang="es-ES" aria-label="Escuchar la palabra">🔊</button>
+            ${favButton(w.palabra)}
+            <button class="icon-btn" data-share="${esc(w.palabra)}" aria-label="Copiar enlace de esta palabra">🔗</button>
+          </div>
+        </header>
+        <div class="defs ${kids && adults ? 'two' : ''}">
+          ${kids ? definitionBlock('kids', w.simple, w.ejemploSimple) : ''}
+          ${adults ? definitionBlock('adults', w.adulto, w.ejemploAdulto) : ''}
+        </div>
+        ${synonyms}
+        ${translationsBlock(w.traducciones)}
+      </article>`;
+  }
+
+  function suggestionsBlock(list) {
+    return list && list.length
+      ? `<div class="did-you-mean"><span>¿Quisiste decir?</span>${list.map(w =>
+          `<button type="button" class="pill" data-word="${esc(w.palabra)}">${esc(w.emoji)} ${esc(w.palabra)}</button>`).join('')}</div>`
+      : '';
+  }
+
+  function missingCard(c) {
+    const rae = `https://dle.rae.es/${encodeURIComponent(c.q)}`;
+    const raeLink = `<a href="${rae}" target="_blank" rel="noopener">Diccionario de la RAE ↗</a>`;
+    let nota;
+    if (c.tipo === 'no-existe') {
+      nota = `No encontramos «${esc(c.q)}» como palabra del español. Revisa cómo está escrita o búscala en el ${raeLink}.`;
+    } else {
+      const motivo = c.tipo === 'limite' ? esc(c.mensaje)
+        : c.tipo === 'error' ? esc(c.mensaje || 'No pudimos generar la definición ahora.')
+        : 'Esta palabra todavía no está en nuestro diccionario con definiciones por edad.';
+      nota = `${motivo} ${c.trad ? 'Te mostramos su traducción automática.' : ''} Puedes ver su definición en el ${raeLink}.`;
+    }
+    return `
+      <article class="word-card">
+        <header class="word-head">
+          <span class="word-emoji" aria-hidden="true">${c.tipo === 'no-existe' ? '🤔' : '🔎'}</span>
+          <div class="word-info">
+            <h2 class="word-title">${esc(c.q)}</h2>
+            <p class="word-meta"><span class="tag">${c.tipo === 'no-existe' ? 'no encontrada' : 'búsqueda en línea'}</span></p>
+          </div>
+        </header>
+        <p class="note">${nota}</p>
+        ${c.trad ? translationsBlock(c.trad) : ''}
+        ${suggestionsBlock(c.sugerencias)}
+      </article>`;
+  }
+
+  function renderResult() {
+    const c = state.current;
+    if (c.type === 'home') els.result.innerHTML = wordCard(c.word, '✨ Palabra del día');
+    else if (c.type === 'word') els.result.innerHTML = wordCard(c.word, c.nueva ? '🆕 ¡Palabra nueva en el diccionario!' : '');
+    else if (c.type === 'missing') els.result.innerHTML = missingCard(c);
+    else if (c.type === 'loading') {
+      els.result.innerHTML = `
+        <div class="loading">
+          ${c.q ? `Buscando «${esc(c.q)}»<span class="dots"></span>` : 'Cargando<span class="dots"></span>'}
+          ${c.q && state.modo === 'servidor' && state.ia
+            ? '<p class="loading-hint">Si es una palabra nueva, la estamos escribiendo para ti ✍️ (puede tardar unos segundos)</p>' : ''}
+        </div>`;
+    }
+  }
+
+  // =========================================================
+  //  BÚSQUEDA
+  // =========================================================
+  let busquedaActual = 0;
+
+  async function showWord(q) {
+    const id = ++busquedaActual;
+    state.current = { type: 'loading', q };
+    renderResult();
+
+    const r = await Fuente.buscar(q);
+    if (id !== busquedaActual) return; // el usuario ya buscó otra cosa
+
+    if (r.tipo === 'ok') {
+      state.current = { type: 'word', word: r.palabra, nueva: r.nueva };
+      addRecent(r.palabra.palabra);
+      renderResult();
+      renderMode();
+      document.title = `${r.palabra.palabra} · Cerebrito`;
+      return;
+    }
+
+    const trad = r.tipo === 'no-existe' ? null : await translateOnline(q);
+    if (id !== busquedaActual) return;
+    state.current = { type: 'missing', q, tipo: r.tipo, mensaje: r.mensaje, sugerencias: r.sugerencias, trad };
+    renderResult();
+    document.title = `${q} · Cerebrito`;
+  }
+
+  async function showHome() {
+    const id = ++busquedaActual;
+    if (state.current.type !== 'home') { state.current = { type: 'loading', q: '' }; renderResult(); }
+    const w = await Fuente.delDia();
+    if (id !== busquedaActual) return;
+    state.current = { type: 'home', word: w };
+    renderResult();
+    document.title = 'Cerebrito · Diccionario para todas las edades';
+  }
+
+  // =========================================================
+  //  EXPLORAR Y FAVORITOS
+  // =========================================================
+  function miniCard(w) {
+    const def = state.level === 'adults' ? w.adulto : w.simple;
+    return `
+      <button type="button" class="mini-card" data-word="${esc(w.palabra)}">
+        <span class="mini-emoji" aria-hidden="true">${esc(w.emoji)}</span>
+        <span class="mini-title">${esc(w.palabra)}</span>
+        <span class="mini-def">${esc(def)}</span>
+      </button>`;
+  }
+
+  function renderAlphabet() {
+    const ex = state.explore;
+    els.alphabet.innerHTML = ['Todas', ...ex.letras].map(l =>
+      `<button type="button" class="letter ${ex.letra === l ? 'on' : ''}" data-letter="${esc(l)}" aria-pressed="${ex.letra === l}">${esc(l)}</button>`
+    ).join('');
+  }
+
+  async function loadExplore({ reset = true } = {}) {
+    const ex = state.explore;
+    if (reset) {
+      ex.pagina = 1;
+      ex.palabras = [];
+      ex.letras = await Fuente.letras();
+      renderAlphabet();
+      els.exploreGrid.innerHTML = '<div class="loading">Cargando<span class="dots"></span></div>';
+    }
+    const r = await Fuente.listar(ex.letra, ex.pagina);
+    ex.paginas = r.paginas;
+    ex.palabras = [...ex.palabras, ...r.palabras];
+    els.exploreGrid.innerHTML = ex.palabras.length
+      ? ex.palabras.map(miniCard).join('')
+      : '<div class="empty"><span>🔤</span><p>Todavía no hay palabras con esta letra.</p></div>';
+    els.exploreMore.hidden = ex.pagina >= ex.paginas;
+  }
+
+  function renderFavs() {
+    els.favGrid.innerHTML = state.favs.length
+      ? [...state.favs].sort((a, b) => a.palabra.localeCompare(b.palabra, 'es')).map(miniCard).join('')
+      : `<div class="empty"><span>🤍</span><p>Aún no tienes favoritos. Toca el corazón en cualquier palabra para guardarla aquí.</p></div>`;
+  }
+
+  // =========================================================
+  //  NAVEGACIÓN (rutas con #)
+  // =========================================================
+  function goWord(word) {
+    const target = `#/palabra/${encodeURIComponent(word)}`;
+    if (location.hash === target) route();
+    else location.hash = target;
+    requestAnimationFrame(() => els.result.scrollIntoView({ block: 'start' }));
+  }
+
+  function route() {
+    let hash = '';
+    try { hash = decodeURIComponent(location.hash.slice(1)); } catch { hash = ''; }
+    const [, view = '', param = ''] = hash.split('/');
+    const known = { '': 'inicio', palabra: 'inicio', explorar: 'explorar', favoritos: 'favoritos' };
+    const v = known[view] || 'inicio';
+
+    $$('.view').forEach(s => { s.hidden = s.id !== `view-${v}`; });
+    $$('[data-nav]').forEach(a => {
+      const on = a.dataset.nav === v;
+      a.classList.toggle('active', on);
+      if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+    });
+
+    if (v === 'inicio') {
+      if (view === 'palabra' && param && VALID_QUERY.test(param)) showWord(param);
+      else showHome();
+    } else if (v === 'explorar') {
+      loadExplore();
+      document.title = 'Explorar · Cerebrito';
+    } else {
+      renderFavs();
+      document.title = 'Favoritos · Cerebrito';
+    }
+  }
+
+  // =========================================================
+  //  SUGERENCIAS DEL BUSCADOR
+  // =========================================================
+  let activeIndex = -1;
+  let suggTimer;
+  let suggController;
+
+  function hideSuggestions() {
+    els.sugg.hidden = true;
+    els.input.setAttribute('aria-expanded', 'false');
+    els.input.removeAttribute('aria-activedescendant');
+    activeIndex = -1;
+  }
+
+  function onSearchInput() {
+    clearTimeout(suggTimer);
+    const q = els.input.value.trim();
+    if (!q || !VALID_QUERY.test(q)) return hideSuggestions();
+    suggTimer = setTimeout(async () => {
+      if (suggController) suggController.abort();
+      suggController = new AbortController();
+      let list = [];
+      try { list = await Fuente.sugerencias(q, suggController.signal); } catch { return; }
+      if (els.input.value.trim() !== q) return;
+      activeIndex = -1;
+      if (!list.length) return hideSuggestions();
+      els.sugg.innerHTML = list.map((w, i) =>
+        `<li role="option" id="sug-${i}" data-word="${esc(w.palabra)}" aria-selected="false">
+          <span aria-hidden="true">${esc(w.emoji)}</span> ${esc(w.palabra)} <small>${esc(w.tipo)}</small>
+        </li>`).join('');
+      els.sugg.hidden = false;
+      els.input.setAttribute('aria-expanded', 'true');
+    }, state.modo === 'servidor' ? 150 : 0);
+  }
+
+  function moveActive(step) {
+    const items = $$('li', els.sugg);
+    if (!items.length) return;
+    activeIndex = (activeIndex + step + items.length) % items.length;
+    items.forEach((li, i) => {
+      const on = i === activeIndex;
+      li.classList.toggle('active', on);
+      li.setAttribute('aria-selected', String(on));
+    });
+    els.input.setAttribute('aria-activedescendant', items[activeIndex].id);
+  }
+
+  // =========================================================
+  //  EVENTOS
+  // =========================================================
+  els.form.addEventListener('submit', e => {
+    e.preventDefault();
+    const q = els.input.value.trim();
+    if (!q) return toast('Escribe una palabra para buscar ✏️');
+    if (!VALID_QUERY.test(q)) return toast('Usa solo letras (máx. 40) 🙂');
+    hideSuggestions();
+    goWord(q);
+  });
+
+  els.input.addEventListener('input', onSearchInput);
+  els.input.addEventListener('keydown', e => {
+    if (els.sugg.hidden) return;
+    if (e.key === 'ArrowDown') { e.preventDefault(); moveActive(1); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); moveActive(-1); }
+    else if (e.key === 'Escape') hideSuggestions();
+    else if (e.key === 'Enter' && activeIndex >= 0) {
+      e.preventDefault();
+      const word = $$('li', els.sugg)[activeIndex].dataset.word;
+      els.input.value = word;
+      hideSuggestions();
+      goWord(word);
+    }
+  });
+  els.input.addEventListener('blur', () => setTimeout(hideSuggestions, 150));
+
+  els.random.addEventListener('click', async () => {
+    const w = await Fuente.aleatoria();
+    if (!w) return;
+    els.input.value = w.palabra;
+    goWord(w.palabra);
+  });
+
+  els.exploreMore.addEventListener('click', () => {
+    state.explore.pagina++;
+    loadExplore({ reset: false });
+  });
+
+  document.addEventListener('click', e => {
+    const t = e.target.closest('[data-word],[data-speak],[data-fav],[data-share],[data-lang-toggle],[data-level],[data-letter]');
+    if (!t) return;
+    const d = t.dataset;
+
+    if (d.word !== undefined) {
+      hideSuggestions();
+      els.input.value = d.word;
+      goWord(d.word);
+    } else if (d.speak !== undefined) {
+      speak(d.speak, d.lang);
+    } else if (d.fav !== undefined) {
+      const on = isFav(d.fav);
+      if (on) {
+        state.favs = state.favs.filter(f => f.palabra !== d.fav);
+      } else {
+        const w = state.current.word;
+        if (w && w.palabra === d.fav) state.favs = [...state.favs, mini(w)];
+      }
+      store.set('favoritos', state.favs);
+      renderResult();
+      toast(on ? 'Quitada de favoritos' : 'Guardada en favoritos 💖');
+    } else if (d.share !== undefined) {
+      const url = `${location.origin}${location.pathname}#/palabra/${encodeURIComponent(d.share)}`;
+      if (navigator.clipboard) {
+        navigator.clipboard.writeText(url).then(() => toast('Enlace copiado 🔗'), () => toast(url));
+      } else toast(url);
+    } else if (d.langToggle !== undefined) {
+      const code = d.langToggle;
+      if (state.langs.includes(code)) {
+        if (state.langs.length === 1) return toast('Elige al menos un idioma 🌍');
+        state.langs = state.langs.filter(l => l !== code);
+      } else {
+        state.langs = Object.keys(LANGS).filter(l => l === code || state.langs.includes(l));
+      }
+      store.set('idiomas', state.langs);
+      renderLangs();
+      renderResult();
+    } else if (d.level !== undefined) {
+      state.level = d.level;
+      store.set('nivel', state.level);
+      renderLevels();
+      renderResult();
+    } else if (d.letter !== undefined) {
+      state.explore.letra = d.letter;
+      loadExplore();
+    }
+  });
+
+  window.addEventListener('hashchange', route);
+
+  // ---------- Inicio ----------
+  (async () => {
+    renderLevels();
+    renderLangs();
+    renderRecent();
+    await Fuente.detectar();
+    renderMode();
+    route();
+  })();
+})();

@@ -1,0 +1,66 @@
+// Valida y limpia lo que devuelve la IA antes de guardarlo.
+// Regla de oro: nunca confiar en datos externos sin revisarlos.
+import { esTerminoValido } from './utils.js';
+
+export const IDIOMAS = ['en', 'fr', 'pt', 'it', 'de'];
+export const MENSAJE_SOLO_ADULTOS =
+  'Esta palabra es para personas adultas. Si tienes dudas, pregúntale a un adulto de confianza.';
+
+export class ErrorValidacion extends Error {}
+
+function texto(valor, max, campo, { opcional = false } = {}) {
+  if (opcional && (valor === undefined || valor === null || valor === '')) return '';
+  if (typeof valor !== 'string' || !valor.trim()) throw new ErrorValidacion(`Campo inválido: ${campo}`);
+  const limpio = valor.trim();
+  if (limpio.length > max) throw new ErrorValidacion(`Campo demasiado largo: ${campo}`);
+  return limpio;
+}
+
+/** Extrae el primer objeto JSON de un texto (por si la IA agrega algo alrededor). */
+export function extraerJSON(contenido) {
+  const inicio = contenido.indexOf('{');
+  const fin = contenido.lastIndexOf('}');
+  if (inicio === -1 || fin < inicio) throw new ErrorValidacion('La IA no devolvió JSON');
+  try {
+    return JSON.parse(contenido.slice(inicio, fin + 1));
+  } catch {
+    throw new ErrorValidacion('La IA devolvió un JSON inválido');
+  }
+}
+
+/**
+ * Devuelve la entrada limpia, o null si la IA dijo que la palabra no existe.
+ * Lanza ErrorValidacion si la respuesta está mal formada.
+ */
+export function validarEntrada(obj) {
+  if (!obj || typeof obj !== 'object' || Array.isArray(obj)) throw new ErrorValidacion('La respuesta no es un objeto');
+  if (obj.existe === false) return null;
+  if (obj.existe !== true) throw new ErrorValidacion('Falta el campo "existe"');
+
+  const palabra = texto(obj.palabra, 40, 'palabra').toLowerCase();
+  if (!esTerminoValido(palabra)) throw new ErrorValidacion('La palabra tiene caracteres no permitidos');
+  if (typeof obj.apta_ninos !== 'boolean') throw new ErrorValidacion('Campo inválido: apta_ninos');
+  const aptaNinos = obj.apta_ninos;
+
+  const trad = obj.traducciones;
+  if (!trad || typeof trad !== 'object') throw new ErrorValidacion('Faltan las traducciones');
+  const traducciones = Object.fromEntries(IDIOMAS.map(c => [c, texto(trad[c], 80, `traducciones.${c}`)]));
+
+  const sinonimos = Array.isArray(obj.sinonimos)
+    ? obj.sinonimos.filter(s => typeof s === 'string' && s.trim() && s.length <= 40).map(s => s.trim()).slice(0, 4)
+    : [];
+
+  return {
+    palabra,
+    emoji: texto(obj.emoji, 16, 'emoji', { opcional: true }) || '📘',
+    tipo: texto(obj.tipo, 40, 'tipo'),
+    silabas: texto(obj.silabas, 80, 'silabas'),
+    aptaNinos,
+    simple: aptaNinos ? texto(obj.simple, 400, 'simple') : MENSAJE_SOLO_ADULTOS,
+    ejemploSimple: aptaNinos ? texto(obj.ejemploSimple, 300, 'ejemploSimple') : '',
+    adulto: texto(obj.adulto, 800, 'adulto'),
+    ejemploAdulto: texto(obj.ejemploAdulto, 300, 'ejemploAdulto'),
+    sinonimos,
+    traducciones
+  };
+}
