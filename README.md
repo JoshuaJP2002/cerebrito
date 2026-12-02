@@ -8,7 +8,8 @@ Diccionario web en español que explica cada palabra de **dos formas**:
 Traduce cada palabra a **inglés, francés, portugués, italiano y alemán** y la lee en voz alta.
 Cuando alguien busca una palabra que aún no existe, **el servidor la genera con IA, la valida y la guarda**. Así el diccionario crece solo con cada búsqueda.
 
-> 🔗 **Demo en vivo:** `https://TU-SERVIDOR.onrender.com` *(actualiza este enlace después de publicarla)*
+> 🔗 **Demo en vivo:** > 🔗 **Demo en vivo:** https://cerebrito-6py1.onrender.com
+> *(Usa el plan gratis de Render: si nadie la ha visitado en un rato, la primera carga tarda cerca de un minuto.)*
 
 ![Captura de Cerebrito](docs/captura.png)
 
