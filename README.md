@@ -50,7 +50,8 @@ Servidor Express ──► ¿Está en la BD? ──sí──► responde al inst
 - **Base de datos:** libSQL (compatible con SQLite) · archivo local en desarrollo y **Turso** en producción
 - **IA:** API de Claude (modelo Haiku), con salida JSON validada
 - **Seguridad:** Helmet (CSP y cabeceras), límite de peticiones por IP, validación de entrada, límite diario de gasto, clave de API en `.env`
-- **Pruebas:** `node:test` (21 pruebas con bases de datos temporales e IA falsa)
+- **Pruebas:** `node:test` (27 pruebas con bases de datos temporales e IA falsa)
+- **Automatización:** GitHub Actions llena el diccionario cada noche
 
 ## 📁 Estructura
 
@@ -70,9 +71,13 @@ cerebrito/
 │   ├── validacion.js     # Revisa lo que devuelve la IA
 │   ├── db.js             # Base de datos (archivo local o Turso)
 │   ├── migrar.js         # Copia tus palabras locales a Turso
+│   ├── poblador.js       # Lógica del llenador automático
+│   ├── poblar.js         # Comando npm run poblar
 │   ├── semilla.js        # Carga las palabras iniciales
 │   └── utils.js
-├── test/api.test.js
+├── data/palabras-comunes.txt   # Lista de palabras para el llenador
+├── .github/workflows/poblar.yml # Tarea diaria en GitHub Actions
+├── test/
 ├── .env.example
 └── package.json
 ```
@@ -154,6 +159,28 @@ npm run migrar
 
 En los logs debe aparecer `☁️ Base de datos: Turso (permanente)`.
 
+## 🤖 Llenador automático
+
+Para que las palabras comunes ya estén listas (y carguen al instante), un script las genera por adelantado desde `data/palabras-comunes.txt`. Salta las que ya existen, así que puedes ejecutarlo las veces que quieras.
+
+```bash
+npm run poblar -- --ver          # muestra cuántas faltan, sin gastar nada
+npm run poblar                   # genera hasta 50
+npm run poblar -- --limite 200   # genera hasta 200
+```
+
+Si hay 3 errores seguidos (por ejemplo, sin saldo en la API), se detiene solo.
+
+### Cada noche con GitHub Actions
+El workflow `.github/workflows/poblar.yml` lo ejecuta todos los días a las 3:00 a. m. (hora de República Dominicana). Configura en **Settings → Secrets and variables → Actions**:
+
+- **Secrets:** `ANTHROPIC_API_KEY`, `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN`
+- **Variable (opcional):** `POBLAR_LIMITE` = cuántas palabras por noche (por defecto 100)
+
+También puedes ejecutarlo a mano en **Actions → Poblar diccionario → Run workflow**.
+
+> GitHub pausa los workflows programados si el repositorio pasa 60 días sin actividad.
+
 ## 💰 Control de gastos
 
 - Cada palabra se genera **una sola vez** y luego sale gratis de la base de datos.
@@ -169,6 +196,7 @@ Agrégalas en `public/js/data.js` con el molde de las demás. Se cargan automát
 ## 🗺️ Próximos pasos
 
 - [ ] Panel de administración para revisar y corregir las palabras generadas
+- [ ] Distinguir palabras que solo cambian por la tilde (*papa* / *papá*, *te* / *té*)
 - [ ] Modo oscuro
 - [ ] PWA instalable y uso sin internet
 - [ ] Juegos de vocabulario para niños

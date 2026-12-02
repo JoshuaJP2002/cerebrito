@@ -1,0 +1,45 @@
+# Llenador automático de Cerebrito
+# Cada noche genera con IA palabras nuevas de data/palabras-comunes.txt y las guarda en Turso.
+# Las claves se guardan como secretos del repositorio (Settings → Secrets and variables → Actions).
+name: Poblar diccionario
+
+on:
+  schedule:
+    - cron: '0 7 * * *'          # 7:00 UTC = 3:00 a. m. en República Dominicana
+  workflow_dispatch:              # botón "Run workflow" para ejecutarlo a mano
+    inputs:
+      limite:
+        description: 'Cuántas palabras nuevas generar (1-1000)'
+        required: false
+        default: '100'
+
+permissions:
+  contents: read                  # solo lectura: el workflow no puede modificar el repositorio
+
+concurrency:
+  group: poblar                   # nunca dos ejecuciones al mismo tiempo
+  cancel-in-progress: false
+
+jobs:
+  poblar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci
+
+      - name: Generar palabras nuevas
+        # El límite pasa por una variable de entorno (no directo al comando) para evitar inyección
+        env:
+          LIMITE: ${{ github.event.inputs.limite || vars.POBLAR_LIMITE || '100' }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
+          TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
+          MODELO_IA: claude-haiku-5-5
+        run: npm run poblar -- --limite "$LIMITE"

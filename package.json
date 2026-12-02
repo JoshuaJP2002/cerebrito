@@ -1,6 +1,6 @@
 {
   "name": "cerebrito",
-  "version": "3.0.0",
+  "version": "3.1.0",
   "description": "Diccionario en español con definiciones para niños, jóvenes y adultos, traducciones y un servidor que genera palabras nuevas con IA.",
   "type": "module",
   "main": "server/index.js",
@@ -8,7 +8,8 @@
     "start": "node server/index.js",
     "dev": "node --watch server/index.js",
     "test": "node --test",
-    "migrar": "node server/migrar.js"
+    "migrar": "node server/migrar.js",
+    "poblar": "node server/poblar.js"
   },
   "engines": {
     "node": ">=22.13"

@@ -132,6 +132,15 @@ export async function abrirBaseDeDatos({ url = 'file:cerebrito.db', authToken } 
       return pares.length;
     },
 
+    /** Todas las claves conocidas (palabras, alias y no encontradas recientes) en una sola consulta. */
+    async clavesConocidas() {
+      const filas = await todos(`
+        SELECT clave AS k FROM palabras
+        UNION SELECT termino FROM alias
+        UNION SELECT termino FROM no_encontradas WHERE fecha > datetime('now', '-30 days')`);
+      return new Set(filas.map(f => f.k));
+    },
+
     /** Devuelve todas las palabras completas (para copiarlas a otra base). */
     async exportar() {
       const palabras = (await todos(`${SELECT_P} ORDER BY p.id`)).map(aObjeto);
