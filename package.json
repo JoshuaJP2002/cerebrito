@@ -1,13 +1,14 @@
 {
   "name": "cerebrito",
-  "version": "2.0.0",
+  "version": "3.0.0",
   "description": "Diccionario en español con definiciones para niños, jóvenes y adultos, traducciones y un servidor que genera palabras nuevas con IA.",
   "type": "module",
   "main": "server/index.js",
   "scripts": {
     "start": "node server/index.js",
     "dev": "node --watch server/index.js",
-    "test": "node --test"
+    "test": "node --test",
+    "migrar": "node server/migrar.js"
   },
   "engines": {
     "node": ">=22.13"
@@ -15,6 +16,7 @@
   "author": "Joshua Jimenez",
   "license": "MIT",
   "dependencies": {
+    "@libsql/client": "^0.18.0",
     "express": "^5.3.0",
     "express-rate-limit": "^8.7.5",
     "helmet": "^8.3.0"

@@ -13,7 +13,6 @@ export function leerPalabrasIniciales(ruta = RUTA_DATOS) {
   return contexto.window.PALABRAS ?? [];
 }
 
-export function cargarSemilla(db, palabras = leerPalabrasIniciales()) {
-  for (const p of palabras) db.guardar({ ...p, aptaNinos: true }, 'manual');
-  return palabras.length;
+export async function cargarSemilla(db, palabras = leerPalabrasIniciales()) {
+  return db.guardarVarias(palabras.map(p => ({ ...p, aptaNinos: true })), 'manual');
 }

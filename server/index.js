@@ -9,11 +9,20 @@ import { cargarSemilla } from './semilla.js';
 try { process.loadEnvFile(); } catch { /* sin .env: se usan los valores por defecto */ }
 
 const PUERTO = Number(process.env.PORT || process.env.PUERTO) || 3000;
-const db = abrirBaseDeDatos(process.env.RUTA_BD || 'cerebrito.db');
+const URL_BD = process.env.TURSO_DATABASE_URL || 'file:cerebrito.db';
+const enLaNube = !URL_BD.startsWith('file:');
 
-if (db.contar() === 0) {
-  const n = cargarSemilla(db);
-  console.log(`🌱 Base de datos creada con ${n} palabras iniciales`);
+let db;
+try {
+  db = await abrirBaseDeDatos({ url: URL_BD, authToken: process.env.TURSO_AUTH_TOKEN });
+  if (await db.contar() === 0) {
+    const n = await cargarSemilla(db);
+    console.log(`🌱 Base de datos vacía: se cargaron ${n} palabras iniciales`);
+  }
+} catch (err) {
+  console.error('❌ No se pudo conectar a la base de datos:', err.message);
+  if (enLaNube) console.error('   Revisa TURSO_DATABASE_URL y TURSO_AUTH_TOKEN.');
+  process.exit(1);
 }
 
 const generar = crearGeneradorIA({
@@ -34,8 +43,10 @@ const app = crearApp({
   confiarProxy: process.env.CONFIAR_PROXY === 'true'
 });
 
+const total = await db.contar();
 app.listen(PUERTO, () => {
-  console.log(`🧠 Cerebrito listo en http://localhost:${PUERTO}  (${db.contar()} palabras guardadas)`);
+  console.log(`🧠 Cerebrito listo en http://localhost:${PUERTO}  (${total} palabras guardadas)`);
+  console.log(enLaNube ? '☁️  Base de datos: Turso (permanente)' : '💾 Base de datos: archivo local cerebrito.db');
   console.log(generar
     ? `🤖 IA activada con el modelo ${process.env.MODELO_IA || 'claude-haiku-5-5'}`
     : '⚠️  Sin ANTHROPIC_API_KEY: solo se mostrarán las palabras guardadas.');

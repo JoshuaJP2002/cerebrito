@@ -8,7 +8,8 @@ Diccionario web en español que explica cada palabra de **dos formas**:
 Traduce cada palabra a **inglés, francés, portugués, italiano y alemán** y la lee en voz alta.
 Cuando alguien busca una palabra que aún no existe, **el servidor la genera con IA, la valida y la guarda**. Así el diccionario crece solo con cada búsqueda.
 
-> 🔗 **Demo en vivo:** `https://TU-SERVIDOR.onrender.com` *(actualiza este enlace después de publicarla)*
+> 🔗 **Demo en vivo:** https://cerebrito-6py1.onrender.com
+> *(Usa el plan gratis de Render: si nadie la ha visitado en un rato, la primera carga tarda cerca de un minuto.)*
 
 ![Captura de Cerebrito](docs/captura.png)
 
@@ -19,7 +20,7 @@ Cuando alguien busca una palabra que aún no existe, **el servidor la genera con
 | Función | Descripción |
 |---|---|
 | 🔎 Búsqueda inteligente | Autocompletado, ignora tildes (`arbol` → *árbol*) y conserva la ñ |
-| 🤖 Palabras ilimitadas | Si la palabra no está guardada, se genera con la API de Claude y se guarda en SQLite |
+| 🤖 Palabras ilimitadas | Si la palabra no está guardada, se genera con la API de Claude y se guarda para siempre en Turso |
 | 🔁 Formas flexionadas | `perros` lleva a *perro*, `corriendo` lleva a *correr* (se guardan como alias) |
 | 🧒🧑 Selector de nivel | Definición para niños y jóvenes, para adultos, o **ambas** |
 | 🛡️ Contenido seguro | Las palabras no aptas para niños muestran un mensaje para adultos en vez de la definición infantil |
@@ -36,19 +37,20 @@ Cuando alguien busca una palabra que aún no existe, **el servidor la genera con
 Navegador (HTML/CSS/JS)
    │  fetch /api/palabras/jirafa
    ▼
-Servidor Express ──► ¿Está en SQLite? ──sí──► responde al instante
+Servidor Express ──► ¿Está en la BD? ──sí──► responde al instante
                           │ no
                           ▼
-                    API de Claude (IA) ──► valida el JSON ──► guarda en SQLite ──► responde
+                    API de Claude (IA) ──► valida el JSON ──► guarda en Turso ──► responde
 ```
 
 ## 🛠️ Tecnologías
 
 - **Frontend:** HTML5, CSS3 (Grid, Flexbox, variables, `clamp()`), JavaScript ES6+ sin frameworks
-- **Backend:** Node.js 22+, Express 5, SQLite (`node:sqlite`, incluido en Node)
+- **Backend:** Node.js 22+, Express 5
+- **Base de datos:** libSQL (compatible con SQLite) · archivo local en desarrollo y **Turso** en producción
 - **IA:** API de Claude (modelo Haiku), con salida JSON validada
 - **Seguridad:** Helmet (CSP y cabeceras), límite de peticiones por IP, validación de entrada, límite diario de gasto, clave de API en `.env`
-- **Pruebas:** `node:test` (19 pruebas con base de datos en memoria e IA falsa)
+- **Pruebas:** `node:test` (21 pruebas con bases de datos temporales e IA falsa)
 
 ## 📁 Estructura
 
@@ -66,7 +68,8 @@ cerebrito/
 │   ├── diccionario.js    # Buscar → generar → guardar
 │   ├── ia.js             # Conexión con la API de Claude
 │   ├── validacion.js     # Revisa lo que devuelve la IA
-│   ├── db.js             # Base de datos SQLite
+│   ├── db.js             # Base de datos (archivo local o Turso)
+│   ├── migrar.js         # Copia tus palabras locales a Turso
 │   ├── semilla.js        # Carga las palabras iniciales
 │   └── utils.js
 ├── test/api.test.js
@@ -116,17 +119,40 @@ Respuestas de error: `400` término inválido · `404` `no-existe` / `sin-ia` ·
 npm test
 ```
 
-Las pruebas usan una base de datos en memoria y una IA falsa, así que no gastan dinero ni necesitan internet.
+Las pruebas usan bases de datos temporales y una IA falsa, así que no gastan dinero ni necesitan internet.
 
 ## 🌍 Publicarla
 
 GitHub Pages solo sirve archivos estáticos, así que el servidor necesita un hosting de Node:
 
-1. Sube el proyecto a GitHub (el `.gitignore` ya excluye `.env`, `node_modules` y la base de datos).
-2. En **Render** (o Railway): *New → Web Service* → conecta el repositorio.
-   - Build: `npm install` · Start: `npm start`
-   - Variables de entorno: `ANTHROPIC_API_KEY`, `CONFIAR_PROXY=true`, `MAX_PALABRAS_NUEVAS_DIA`
-3. Para que las palabras guardadas no se borren al reiniciar, añade un **disco persistente** y apunta `RUTA_BD` a él (ej. `/data/cerebrito.db`).
+Los servidores gratuitos (como Render Free) borran sus archivos al reiniciar, por eso en producción las palabras se guardan en **Turso**, una base de datos en la nube compatible con SQLite.
+
+### 1. Crea la base de datos en Turso
+1. Entra a https://turso.tech y regístrate (puedes usar tu cuenta de GitHub).
+2. Crea una base de datos llamada `cerebrito`, en la región más cercana a tu servidor (AWS US East para Render Virginia).
+3. Copia su **URL** (empieza con `libsql://`) y crea un **token**.
+
+### 2. (Opcional) Copia tus palabras locales a Turso
+Pon `TURSO_DATABASE_URL` y `TURSO_AUTH_TOKEN` en tu `.env` y ejecuta:
+```bash
+npm run migrar
+```
+
+### 3. Despliega en Render
+1. *New → Web Service* → conecta el repositorio. Build: `npm install` · Start: `npm start`.
+2. Variables de entorno:
+
+| Variable | Valor |
+|---|---|
+| `ANTHROPIC_API_KEY` | tu clave de producción |
+| `TURSO_DATABASE_URL` | `libsql://cerebrito-...turso.io` |
+| `TURSO_AUTH_TOKEN` | tu token de Turso |
+| `MODELO_IA` | `claude-haiku-5-5` |
+| `CONFIAR_PROXY` | `true` |
+| `MAX_PALABRAS_NUEVAS_DIA` | `100` |
+| `NODE_VERSION` | `24` |
+
+En los logs debe aparecer `☁️ Base de datos: Turso (permanente)`.
 
 ## 💰 Control de gastos
 
@@ -138,7 +164,7 @@ GitHub Pages solo sirve archivos estáticos, así que el servidor necesita un ho
 
 ## ➕ Agregar palabras a mano
 
-Agrégalas en `public/js/data.js` con el molde de las demás. Se cargan cuando la base de datos está vacía (borra `cerebrito.db` para recargarla).
+Agrégalas en `public/js/data.js` con el molde de las demás. Se cargan automáticamente cuando la base de datos está vacía.
 
 ## 🗺️ Próximos pasos
 

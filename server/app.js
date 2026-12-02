@@ -57,27 +57,27 @@ export function crearApp({
   api.use(crearLimite(limites.general));
 
   // Estado del servidor
-  api.get('/salud', (req, res) => {
-    res.json({ ok: true, ia: diccionario.tieneIA, palabras: db.contar() });
+  api.get('/salud', async (req, res) => {
+    res.json({ ok: true, ia: diccionario.tieneIA, palabras: await db.contar() });
   });
 
   // Autocompletado
-  api.get('/sugerencias', (req, res) => {
+  api.get('/sugerencias', async (req, res) => {
     const q = String(req.query.q ?? '');
     if (!esTerminoValido(q)) return res.json([]);
-    res.json(db.sugerencias(normalizar(q), 6));
+    res.json(await db.sugerencias(normalizar(q), 6));
   });
 
   // Letras disponibles para Explorar
-  api.get('/letras', (req, res) => res.json(db.letras()));
+  api.get('/letras', async (req, res) => res.json(await db.letras()));
 
   // Lista paginada: /api/palabras?letra=a&pagina=1&limite=24
-  api.get('/palabras', (req, res) => {
+  api.get('/palabras', async (req, res) => {
     const letra = String(req.query.letra ?? '');
     if (letra && !/^\p{L}$/u.test(letra)) return res.status(400).json({ error: 'letra-invalida' });
     const pagina = Math.max(1, parseInt(req.query.pagina, 10) || 1);
     const limite = Math.min(60, Math.max(1, parseInt(req.query.limite, 10) || 24));
-    res.json(db.listar({ letra, pagina, limite }));
+    res.json(await db.listar({ letra, pagina, limite }));
   });
 
   // Buscar una palabra (si no existe, se genera con IA)
@@ -91,7 +91,7 @@ export function crearApp({
     try {
       r = await diccionario.obtener(termino);
     } catch (err) {
-      console.error('[IA]', err.message);
+      console.error('[BUSQUEDA]', err.message);
       return res.status(502).json({ error: 'ia-error', mensaje: 'No pudimos generar la definición ahora. Intenta más tarde.' });
     }
 
@@ -109,13 +109,13 @@ export function crearApp({
     }
   });
 
-  api.get('/palabra-del-dia', (req, res) => {
-    const p = db.porPosicion(Math.floor(Date.now() / 864e5));
+  api.get('/palabra-del-dia', async (req, res) => {
+    const p = await db.porPosicion(Math.floor(Date.now() / 864e5));
     return p ? res.json({ palabra: sinId(p) }) : res.status(404).json({ error: 'vacio' });
   });
 
-  api.get('/aleatoria', (req, res) => {
-    const p = db.porPosicion(Math.floor(Math.random() * 1e9));
+  api.get('/aleatoria', async (req, res) => {
+    const p = await db.porPosicion(Math.floor(Math.random() * 1e9));
     return p ? res.json({ palabra: sinId(p) }) : res.status(404).json({ error: 'vacio' });
   });
 

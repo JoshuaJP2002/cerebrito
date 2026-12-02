@@ -8,9 +8,9 @@ export function crearDiccionario({ db, generar = null, maxDiarias = 300, ahora =
   let usadas = 0;
   const hoy = () => ahora().toISOString().slice(0, 10);
 
-  function similares(clave, max = 4) {
+  async function similares(clave, max = 4) {
     const limite = Math.max(2, Math.floor(clave.length / 3));
-    return db.sugerencias(clave.slice(0, 2), 80)
+    return (await db.sugerencias(clave.slice(0, 2), 80))
       .map(c => ({ c, d: levenshtein(clave, normalizar(c.palabra)) }))
       .filter(x => x.d > 0 && x.d <= limite)
       .sort((a, b) => a.d - b.d)
@@ -26,23 +26,24 @@ export function crearDiccionario({ db, generar = null, maxDiarias = 300, ahora =
     const crudo = await generar(termino);
     const entrada = validarEntrada(crudo);
     if (!entrada) {
-      db.marcarNoEncontrada(clave);
-      return { estado: 'no-existe', sugerencias: similares(clave) };
+      await db.marcarNoEncontrada(clave);
+      return { estado: 'no-existe', sugerencias: await similares(clave) };
     }
-    const palabra = db.guardar(entrada, 'ia', clave);
+    const palabra = await db.guardar(entrada, 'ia', clave);
     return { estado: 'ok', palabra, nueva: true };
   }
 
   async function obtener(termino) {
     const clave = normalizar(termino);
 
-    const guardada = db.buscar(clave);
+    const guardada = await db.buscar(clave);
     if (guardada) {
-      db.sumarConsulta(guardada.id);
+      // El contador de consultas no debe frenar la respuesta: se actualiza en segundo plano
+      db.sumarConsulta(guardada.id).catch(err => console.warn('[BD] No se pudo sumar la consulta:', err.message));
       return { estado: 'ok', palabra: guardada, nueva: false };
     }
-    if (db.esNoEncontrada(clave)) return { estado: 'no-existe', sugerencias: similares(clave) };
-    if (!generar) return { estado: 'sin-ia', sugerencias: similares(clave) };
+    if (await db.esNoEncontrada(clave)) return { estado: 'no-existe', sugerencias: await similares(clave) };
+    if (!generar) return { estado: 'sin-ia', sugerencias: await similares(clave) };
 
     if (!enCurso.has(clave)) {
       enCurso.set(clave, generarYGuardar(termino, clave).finally(() => enCurso.delete(clave)));

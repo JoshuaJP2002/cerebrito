@@ -2,6 +2,9 @@
 // Usan una base de datos en memoria y una IA FALSA (no gastan dinero ni internet).
 import { test, describe, before, after } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { abrirBaseDeDatos } from '../server/db.js';
 import { crearDiccionario } from '../server/diccionario.js';
 import { crearApp } from '../server/app.js';
@@ -9,6 +12,15 @@ import { cargarSemilla } from '../server/semilla.js';
 import { normalizar } from '../server/utils.js';
 import { validarEntrada, MENSAJE_SOLO_ADULTOS } from '../server/validacion.js';
 import { crearGeneradorIA } from '../server/ia.js';
+
+// Cada prueba usa su propia base de datos temporal (se borra al terminar)
+const CARPETA_TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'cerebrito-test-'));
+let contadorBD = 0;
+const urlTemporal = () => `file:${path.join(CARPETA_TMP, `bd-${++contadorBD}.db`)}`;
+// En Windows un archivo abierto no se puede borrar: si falla, se deja para que el sistema lo limpie
+process.on('exit', () => {
+  try { fs.rmSync(CARPETA_TMP, { recursive: true, force: true }); } catch { /* archivos aún abiertos */ }
+});
 
 const jirafa = {
   existe: true, palabra: 'jirafa', emoji: '🦒', tipo: 'sustantivo femenino', silabas: 'ji·ra·fa',
@@ -34,8 +46,8 @@ function crearIAFalsa() {
 }
 
 async function iniciar({ conIA = true, maxDiarias = 300 } = {}) {
-  const db = abrirBaseDeDatos(':memory:');
-  cargarSemilla(db);
+  const db = await abrirBaseDeDatos({ url: urlTemporal() });
+  await cargarSemilla(db);
   const ia = crearIAFalsa();
   const diccionario = crearDiccionario({ db, generar: conIA ? ia.generar : null, maxDiarias });
   const app = crearApp({ db, diccionario, limites: { general: 1000, busquedas: 1000 } });
@@ -146,7 +158,7 @@ describe('API con IA', () => {
   test('si la IA responde algo incompleto, da 502 y no guarda nada', async () => {
     const r = await ctx.get('/palabras/rota');
     assert.equal(r.status, 502);
-    assert.equal(ctx.db.buscar('rota'), null);
+    assert.equal(await ctx.db.buscar('rota'), null);
   });
 
   test('rechaza términos con símbolos', async () => {
@@ -188,5 +200,35 @@ describe('API sin IA y con límite', () => {
     const r = await ctx.get('/palabras/groseria');
     assert.equal(r.status, 429);
     ctx.server.close(); ctx.db.cerrar();
+  });
+});
+
+describe('migración a otra base de datos', () => {
+  test('exporta palabras y alias y los copia sin duplicar', async () => {
+    const origen = await abrirBaseDeDatos({ url: urlTemporal() });
+    await cargarSemilla(origen);
+    await origen.guardar(validarEntrada(jirafa), 'ia', 'jirafas');
+
+    const destino = await abrirBaseDeDatos({ url: urlTemporal() });
+    const { palabras, alias } = await origen.exportar();
+    await destino.guardarVarias(palabras);
+    await destino.guardarAlias(alias);
+    await destino.guardarVarias(palabras); // repetir no debe duplicar
+
+    assert.equal(await destino.contar(), 31);
+    const j = await destino.buscar('jirafas');
+    assert.equal(j.palabra, 'jirafa');
+    assert.equal(j.origen, 'ia');
+    origen.cerrar(); destino.cerrar();
+  });
+
+  test('los datos siguen ahí al reabrir la base (persistencia)', async () => {
+    const url = urlTemporal();
+    const a = await abrirBaseDeDatos({ url });
+    await a.guardar(validarEntrada(jirafa), 'ia');
+    a.cerrar();
+    const b = await abrirBaseDeDatos({ url });
+    assert.equal((await b.buscar('jirafa')).palabra, 'jirafa');
+    b.cerrar();
   });
 });
