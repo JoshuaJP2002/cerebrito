@@ -8,7 +8,7 @@ import { cargarSemilla } from './semilla.js';
 // Lee el archivo .env si existe (Node 22+ lo trae incluido)
 try { process.loadEnvFile(); } catch { /* sin .env: se usan los valores por defecto */ }
 
-const PUERTO = Number(process.env.PUERTO) || 3000;
+const PUERTO = Number(process.env.PORT || process.env.PUERTO) || 3000;
 const db = abrirBaseDeDatos(process.env.RUTA_BD || 'cerebrito.db');
 
 if (db.contar() === 0) {
