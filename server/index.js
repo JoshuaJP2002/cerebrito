@@ -4,6 +4,7 @@ import { crearDiccionario } from './diccionario.js';
 import { crearGeneradorIA } from './ia.js';
 import { crearApp } from './app.js';
 import { cargarSemilla } from './semilla.js';
+import { crearIndice } from './indice.js';
 
 // Lee el archivo .env si existe (Node 22+ lo trae incluido)
 try { process.loadEnvFile(); } catch { /* sin .env: se usan los valores por defecto */ }
@@ -25,6 +26,11 @@ try {
   process.exit(1);
 }
 
+// Índice en memoria para sugerencias; se recarga cada 5 minutos (incluye lo que agrega el llenador nocturno)
+const indice = crearIndice(db);
+await indice.recargar();
+indice.iniciarRecargaAutomatica();
+
 const generar = crearGeneradorIA({
   apiKey: process.env.ANTHROPIC_API_KEY,
   modelo: process.env.MODELO_IA
@@ -33,12 +39,14 @@ const generar = crearGeneradorIA({
 const diccionario = crearDiccionario({
   db,
   generar,
+  indice,
   maxDiarias: Number(process.env.MAX_PALABRAS_NUEVAS_DIA) || 300
 });
 
 const app = crearApp({
   db,
   diccionario,
+  indice,
   origenesPermitidos: (process.env.ORIGENES_PERMITIDOS || '').split(',').map(s => s.trim()).filter(Boolean),
   confiarProxy: process.env.CONFIAR_PROXY === 'true'
 });

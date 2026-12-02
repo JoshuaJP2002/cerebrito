@@ -28,6 +28,17 @@ export function extraerJSON(contenido) {
   }
 }
 
+/** Palabras que la IA sugiere cuando el término no existe (máximo 3, todas validadas). */
+export function sugerenciasDeIA(obj) {
+  if (!obj || obj.existe !== false || !Array.isArray(obj.quizas)) return [];
+  const vistas = new Set();
+  return obj.quizas
+    .filter(p => typeof p === 'string' && esTerminoValido(p.trim()))
+    .map(p => p.trim().toLowerCase())
+    .filter(p => !vistas.has(p) && vistas.add(p))
+    .slice(0, 3);
+}
+
 /**
  * Devuelve la entrada limpia, o null si la IA dijo que la palabra no existe.
  * Lanza ErrorValidacion si la respuesta está mal formada.

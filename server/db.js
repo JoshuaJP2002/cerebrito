@@ -82,6 +82,11 @@ export async function abrirBaseDeDatos({ url = 'file:cerebrito.db', authToken } 
   const db = createClient({ url, authToken });
   await db.executeMultiple(ESQUEMA);
 
+  // Migraciones: columnas agregadas después de la primera versión (si ya existen, no pasa nada)
+  for (const sql of ["ALTER TABLE no_encontradas ADD COLUMN sugerencias TEXT NOT NULL DEFAULT '[]'"]) {
+    try { await db.execute(sql); } catch { /* la columna ya existe */ }
+  }
+
   const uno = async (sql, args = []) => (await db.execute({ sql, args })).rows[0] ?? null;
   const todos = async (sql, args = []) => (await db.execute({ sql, args })).rows;
   const contar = async () => Number((await uno('SELECT COUNT(*) AS n FROM palabras')).n);
@@ -183,15 +188,30 @@ export async function abrirBaseDeDatos({ url = 'file:cerebrito.db', authToken } 
       await db.execute({ sql: 'UPDATE palabras SET consultas = consultas + 1 WHERE id = ?', args: [id] });
     },
 
-    async marcarNoEncontrada(termino) {
-      await db.execute({ sql: 'INSERT OR REPLACE INTO no_encontradas (termino) VALUES (?)', args: [termino] });
+    /** Datos mínimos de todas las palabras, para el índice de búsqueda en memoria. */
+    async indice() {
+      const filas = await todos('SELECT clave, palabra, emoji, tipo FROM palabras');
+      return filas.map(f => ({ clave: f.clave, palabra: f.palabra, emoji: f.emoji, tipo: f.tipo }));
+    },
+
+    async marcarNoEncontrada(termino, sugerencias = []) {
+      await db.execute({
+        sql: 'INSERT OR REPLACE INTO no_encontradas (termino, sugerencias) VALUES (?, ?)',
+        args: [termino, JSON.stringify(sugerencias)]
+      });
+    },
+
+    /** Si el término se marcó como inexistente en los últimos 30 días, devuelve { sugerencias }. */
+    async noEncontrada(termino) {
+      const f = await uno(
+        "SELECT sugerencias FROM no_encontradas WHERE termino = ? AND fecha > datetime('now', '-30 days')",
+        [termino]
+      );
+      return f ? { sugerencias: JSON.parse(f.sugerencias || '[]') } : null;
     },
 
     async esNoEncontrada(termino) {
-      return Boolean(await uno(
-        "SELECT 1 AS si FROM no_encontradas WHERE termino = ? AND fecha > datetime('now', '-30 days')",
-        [termino]
-      ));
+      return Boolean(await this.noEncontrada(termino));
     },
 
     cerrar() { db.close(); }

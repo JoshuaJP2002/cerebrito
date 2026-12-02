@@ -42,7 +42,8 @@ export async function poblar({
   let erroresSeguidos = 0;
   for (const [i, palabra] of lote.entries()) {
     try {
-      const res = await diccionario.obtener(palabra);
+      // forzar: la lista ya está escrita bien, así que no se debe frenar por palabras parecidas (pato/gato)
+      const res = await diccionario.obtener(palabra, { forzar: true });
       erroresSeguidos = 0;
       if (res.estado === 'ok' && res.nueva) { r.nuevas++; log(`  ✅ ${palabra}${res.palabra.palabra !== palabra ? ` → ${res.palabra.palabra}` : ''}`); }
       else if (res.estado === 'ok') { r.yaExistian++; log(`  ↪️  ${palabra} (ya existía como ${res.palabra.palabra})`); }

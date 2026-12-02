@@ -12,6 +12,7 @@ const sinId = ({ id, ...resto }) => resto;
 export function crearApp({
   db,
   diccionario,
+  indice = null,
   origenesPermitidos = [],
   confiarProxy = false,
   limites = { general: 120, busquedas: 30 }
@@ -65,7 +66,8 @@ export function crearApp({
   api.get('/sugerencias', async (req, res) => {
     const q = String(req.query.q ?? '');
     if (!esTerminoValido(q)) return res.json([]);
-    res.json(await db.sugerencias(normalizar(q), 6));
+    // Con índice: también sugiere palabras parecidas aunque estén mal escritas
+    res.json(indice ? indice.sugerir(q, 6) : await db.sugerencias(normalizar(q), 6));
   });
 
   // Letras disponibles para Explorar
@@ -89,7 +91,7 @@ export function crearApp({
 
     let r;
     try {
-      r = await diccionario.obtener(termino);
+      r = await diccionario.obtener(termino, { forzar: req.query.forzar === '1' });
     } catch (err) {
       console.error('[BUSQUEDA]', err.message);
       return res.status(502).json({ error: 'ia-error', mensaje: 'No pudimos generar la definición ahora. Intenta más tarde.' });
@@ -98,6 +100,8 @@ export function crearApp({
     switch (r.estado) {
       case 'ok':
         return res.json({ palabra: sinId(r.palabra), nueva: r.nueva });
+      case 'quizas':
+        return res.status(404).json({ error: 'quizas', mensaje: '¿Quizás quisiste buscar otra palabra?', sugerencias: r.sugerencias });
       case 'no-existe':
         return res.status(404).json({ error: 'no-existe', mensaje: 'No encontramos esa palabra en español.', sugerencias: r.sugerencias });
       case 'sin-ia':

@@ -1,14 +1,31 @@
 // Lógica principal: buscar en la base de datos y, si no está, generar con IA y guardar.
+//
+// Flujo de una búsqueda:
+//   1. ¿Está guardada (o es un alias)?                 → la devuelve
+//   2. ¿La IA ya dijo antes que no existe?             → "no-existe" + sugerencias
+//   3. ¿Se parece mucho a una palabra guardada?        → "quizas" (sin gastar en IA)
+//      (se salta si el usuario pidió "buscar de todos modos")
+//   4. Se genera con IA, se valida y se guarda
 import { normalizar, levenshtein } from './utils.js';
-import { validarEntrada } from './validacion.js';
+import { validarEntrada, sugerenciasDeIA } from './validacion.js';
 
-export function crearDiccionario({ db, generar = null, maxDiarias = 300, ahora = () => new Date() }) {
+const unirSinRepetir = (...listas) => {
+  const vistas = new Set();
+  return listas.flat().filter(p => {
+    const k = normalizar(p.palabra);
+    return !vistas.has(k) && vistas.add(k);
+  });
+};
+
+export function crearDiccionario({ db, generar = null, indice = null, maxDiarias = 300, ahora = () => new Date() }) {
   const enCurso = new Map();   // evita generar la misma palabra dos veces al mismo tiempo
   let dia = '';
   let usadas = 0;
   const hoy = () => ahora().toISOString().slice(0, 10);
 
   async function similares(clave, max = 4) {
+    if (indice) return indice.parecidas(clave, max);
+    // Sin índice (ej. scripts): búsqueda más simple en la base de datos
     const limite = Math.max(2, Math.floor(clave.length / 3));
     return (await db.sugerencias(clave.slice(0, 2), 80))
       .map(c => ({ c, d: levenshtein(clave, normalizar(c.palabra)) }))
@@ -18,6 +35,9 @@ export function crearDiccionario({ db, generar = null, maxDiarias = 300, ahora =
       .map(x => x.c);
   }
 
+  // Las sugerencias de la IA se muestran con el emoji real si la palabra ya está guardada
+  const aSugerencia = palabra => (indice && indice.buscar(palabra)) || { palabra, emoji: '🔎', tipo: '' };
+
   async function generarYGuardar(termino, clave) {
     if (dia !== hoy()) { dia = hoy(); usadas = 0; }
     if (usadas >= maxDiarias) return { estado: 'limite' };
@@ -26,14 +46,25 @@ export function crearDiccionario({ db, generar = null, maxDiarias = 300, ahora =
     const crudo = await generar(termino);
     const entrada = validarEntrada(crudo);
     if (!entrada) {
-      await db.marcarNoEncontrada(clave);
-      return { estado: 'no-existe', sugerencias: await similares(clave) };
+      const sugerencias = unirSinRepetir(await similares(clave), sugerenciasDeIA(crudo).map(aSugerencia)).slice(0, 5);
+      await db.marcarNoEncontrada(clave, sugerencias);
+      return { estado: 'no-existe', sugerencias };
     }
     const palabra = await db.guardar(entrada, 'ia', clave);
+    if (indice) indice.agregar(palabra);
     return { estado: 'ok', palabra, nueva: true };
   }
 
-  async function obtener(termino) {
+  // Posibles singulares de un plural: perros → perro, flores → flor, lápices → lápiz
+  function singulares(clave) {
+    const c = [];
+    if (clave.length > 3 && clave.endsWith('ces')) c.push(clave.slice(0, -3) + 'z');
+    if (clave.length > 3 && clave.endsWith('es')) c.push(clave.slice(0, -2));
+    if (clave.length > 2 && clave.endsWith('s')) c.push(clave.slice(0, -1));
+    return c;
+  }
+
+  async function obtener(termino, { forzar = false } = {}) {
     const clave = normalizar(termino);
 
     const guardada = await db.buscar(clave);
@@ -42,7 +73,26 @@ export function crearDiccionario({ db, generar = null, maxDiarias = 300, ahora =
       db.sumarConsulta(guardada.id).catch(err => console.warn('[BD] No se pudo sumar la consulta:', err.message));
       return { estado: 'ok', palabra: guardada, nueva: false };
     }
-    if (await db.esNoEncontrada(clave)) return { estado: 'no-existe', sugerencias: await similares(clave) };
+
+    // Plurales de palabras guardadas: se responde directo y se recuerda como alias (sin gastar en IA)
+    for (const singular of singulares(clave)) {
+      const encontrada = await db.buscar(singular);
+      if (encontrada) {
+        await db.guardarAlias([[clave, encontrada.palabra]]);
+        return { estado: 'ok', palabra: encontrada, nueva: false };
+      }
+    }
+
+    const noExiste = await db.noEncontrada(clave);
+    if (noExiste) {
+      return { estado: 'no-existe', sugerencias: unirSinRepetir(noExiste.sugerencias, await similares(clave)).slice(0, 5) };
+    }
+
+    if (!forzar) {
+      const cerca = await similares(clave);
+      if (cerca.length) return { estado: 'quizas', sugerencias: cerca };
+    }
+
     if (!generar) return { estado: 'sin-ia', sugerencias: await similares(clave) };
 
     if (!enCurso.has(clave)) {
