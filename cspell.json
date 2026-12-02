@@ -1,0 +1,29 @@
+{
+  "version": "0.2",
+  "language": "en,es",
+  "words": [
+    "Cerebrito",
+    "Palabrita",
+    "Turso",
+    "libsql",
+    "libSQL",
+    "Haiku",
+    "onrender",
+    "Levenshtein",
+    "levenshtein",
+    "poblador",
+    "quizas",
+    "mangú",
+    "habichuela",
+    "guineo",
+    "bachata",
+    "JoshuaJP"
+  ],
+  "ignorePaths": [
+    "node_modules/**",
+    "package-lock.json",
+    "data/palabras-comunes.txt",
+    "*.db",
+    "*.db-*"
+  ]
+}
