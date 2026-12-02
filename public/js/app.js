@@ -55,6 +55,8 @@
     return d[a.length][b.length];
   }
 
+  const tolerancia = largo => (largo <= 4 ? 1 : largo <= 8 ? 2 : 3);
+
   // Favoritos guardados como objetos pequeños (las versiones anteriores guardaban solo el texto)
   const favsGuardados = store.get('favoritos', [])
     .map(f => (typeof f === 'string' ? (LOCAL_BY_KEY.get(norm(f)) && mini(LOCAL_BY_KEY.get(norm(f)))) : f))
@@ -120,17 +122,17 @@
       } catch { /* sin servidor: modo local */ }
     },
 
-    /** Devuelve { tipo: 'ok'|'no-existe'|'sin-ia'|'limite'|'error', palabra?, nueva?, sugerencias?, mensaje? } */
-    async buscar(q) {
+    /** Devuelve { tipo: 'ok'|'quizas'|'no-existe'|'sin-ia'|'limite'|'error', palabra?, nueva?, sugerencias?, mensaje? } */
+    async buscar(q, { forzar = false } = {}) {
       if (state.modo === 'servidor') {
         try {
-          const r = await getJSON(`/api/palabras/${encodeURIComponent(q)}`);
+          const r = await getJSON(`/api/palabras/${encodeURIComponent(q)}${forzar ? '?forzar=1' : ''}`);
           if (r.ok) {
             if (r.body.nueva) state.total++;
             return { tipo: 'ok', palabra: r.body.palabra, nueva: r.body.nueva };
           }
           const b = r.body || {};
-          const tipo = ['no-existe', 'sin-ia', 'limite-diario'].includes(b.error)
+          const tipo = ['quizas', 'no-existe', 'sin-ia', 'limite-diario'].includes(b.error)
             ? (b.error === 'limite-diario' ? 'limite' : b.error) : 'error';
           return { tipo, mensaje: b.mensaje, sugerencias: b.sugerencias || [] };
         } catch {
@@ -139,14 +141,17 @@
       }
       const w = LOCAL_BY_KEY.get(norm(q));
       if (w) return { tipo: 'ok', palabra: w, nueva: false };
-      return { tipo: 'sin-ia', sugerencias: Fuente.similaresLocal(q) };
+      const parecidas = Fuente.similaresLocal(q);
+      if (parecidas.length && !forzar) return { tipo: 'quizas', sugerencias: parecidas };
+      return { tipo: 'sin-ia', sugerencias: parecidas };
     },
 
+    // Misma regla que el servidor: más tolerancia de errores en palabras largas
     similaresLocal(q, max = 4) {
       const k = norm(q);
-      const limite = Math.max(2, Math.floor(k.length / 3));
+      const limite = tolerancia(k.length);
       return LOCAL_WORDS.map(w => ({ w, d: levenshtein(k, norm(w.palabra)) }))
-        .filter(x => x.d <= limite).sort((a, b) => a.d - b.d).slice(0, max).map(x => mini(x.w));
+        .filter(x => x.d > 0 && x.d <= limite).sort((a, b) => a.d - b.d).slice(0, max).map(x => mini(x.w));
     },
 
     async sugerencias(q, signal) {
@@ -155,9 +160,15 @@
         const r = await getJSON(`/api/sugerencias?q=${encodeURIComponent(q)}`, { signal });
         return r.ok ? r.body : [];
       }
-      const starts = LOCAL_WORDS.filter(w => norm(w.palabra).startsWith(k));
-      const contains = LOCAL_WORDS.filter(w => !norm(w.palabra).startsWith(k) && norm(w.palabra).includes(k));
-      return [...starts, ...contains].slice(0, 6);
+      const starts = LOCAL_WORDS.filter(w => norm(w.palabra).startsWith(k)).map(w => ({ ...w, coincidencia: 'prefijo' }));
+      if (starts.length >= 6 || k.length < 3) return starts.slice(0, 6);
+      const lim = tolerancia(k.length);
+      const parecidas = LOCAL_WORDS
+        .filter(w => !norm(w.palabra).startsWith(k))
+        .map(w => ({ w, d: Math.min(levenshtein(k, norm(w.palabra)), levenshtein(k, norm(w.palabra).slice(0, k.length))) }))
+        .filter(x => x.d <= lim).sort((a, b) => a.d - b.d)
+        .map(x => ({ ...x.w, coincidencia: 'parecida' }));
+      return [...starts, ...parecidas].slice(0, 6);
     },
 
     async letras() {
@@ -329,12 +340,35 @@
 
   function suggestionsBlock(list) {
     return list && list.length
-      ? `<div class="did-you-mean"><span>¿Quisiste decir?</span>${list.map(w =>
+      ? `<div class="did-you-mean"><span>¿Quizás quisiste buscar?</span>${list.map(w =>
           `<button type="button" class="pill" data-word="${esc(w.palabra)}">${esc(w.emoji)} ${esc(w.palabra)}</button>`).join('')}</div>`
       : '';
   }
 
+  function quizasCard(c) {
+    return `
+      <article class="word-card quizas-card">
+        <header class="word-head">
+          <span class="word-emoji" aria-hidden="true">🤔</span>
+          <div class="word-info">
+            <p class="quizas-label">Buscaste «${esc(c.q)}»</p>
+            <h2 class="quizas-title">¿Quizás quisiste buscar?</h2>
+          </div>
+        </header>
+        <div class="quizas-options">
+          ${c.sugerencias.map(w => `
+            <button type="button" class="quizas-option" data-word="${esc(w.palabra)}">
+              <span class="quizas-emoji" aria-hidden="true">${esc(w.emoji)}</span>
+              <span class="quizas-text"><strong>${esc(w.palabra)}</strong>${w.tipo ? `<small>${esc(w.tipo)}</small>` : ''}</span>
+              <span class="quizas-arrow" aria-hidden="true">→</span>
+            </button>`).join('')}
+        </div>
+        <button type="button" class="btn-link" data-forzar="${esc(c.q)}">🔎 No, quiero buscar «${esc(c.q)}» de todos modos</button>
+      </article>`;
+  }
+
   function missingCard(c) {
+    if (c.tipo === 'quizas') return quizasCard(c);
     const rae = `https://dle.rae.es/${encodeURIComponent(c.q)}`;
     const raeLink = `<a href="${rae}" target="_blank" rel="noopener">Diccionario de la RAE ↗</a>`;
     let nota;
@@ -381,12 +415,12 @@
   // =========================================================
   let busquedaActual = 0;
 
-  async function showWord(q) {
+  async function showWord(q, { forzar = false } = {}) {
     const id = ++busquedaActual;
     state.current = { type: 'loading', q };
     renderResult();
 
-    const r = await Fuente.buscar(q);
+    const r = await Fuente.buscar(q, { forzar });
     if (id !== busquedaActual) return; // el usuario ya buscó otra cosa
 
     if (r.tipo === 'ok') {
@@ -398,7 +432,8 @@
       return;
     }
 
-    const trad = r.tipo === 'no-existe' ? null : await translateOnline(q);
+    // Si parece mal escrita, no se traduce: primero se ofrecen las opciones
+    const trad = r.tipo === 'no-existe' || r.tipo === 'quizas' ? null : await translateOnline(q);
     if (id !== busquedaActual) return;
     state.current = { type: 'missing', q, tipo: r.tipo, mensaje: r.mensaje, sugerencias: r.sugerencias, trad };
     renderResult();
@@ -473,7 +508,7 @@
     let hash = '';
     try { hash = decodeURIComponent(location.hash.slice(1)); } catch { hash = ''; }
     const [, view = '', param = ''] = hash.split('/');
-    const known = { '': 'inicio', palabra: 'inicio', explorar: 'explorar', favoritos: 'favoritos' };
+    const known = { '': 'inicio', palabra: 'inicio', buscar: 'inicio', explorar: 'explorar', favoritos: 'favoritos' };
     const v = known[view] || 'inicio';
 
     $$('.view').forEach(s => { s.hidden = s.id !== `view-${v}`; });
@@ -484,7 +519,8 @@
     });
 
     if (v === 'inicio') {
-      if (view === 'palabra' && param && VALID_QUERY.test(param)) showWord(param);
+      // #/buscar/x = "buscar de todos modos" (sin el paso de ¿Quizás?)
+      if ((view === 'palabra' || view === 'buscar') && param && VALID_QUERY.test(param)) showWord(param, { forzar: view === 'buscar' });
       else showHome();
     } else if (v === 'explorar') {
       loadExplore();
@@ -521,8 +557,11 @@
       if (els.input.value.trim() !== q) return;
       activeIndex = -1;
       if (!list.length) return hideSuggestions();
+      // Las parecidas (posibles errores de escritura) van debajo de un pequeño título
+      const primeraParecida = list.findIndex(w => w.coincidencia === 'parecida');
       els.sugg.innerHTML = list.map((w, i) =>
-        `<li role="option" id="sug-${i}" data-word="${esc(w.palabra)}" aria-selected="false">
+        `${i === primeraParecida ? '<li class="sugg-header" role="presentation">🤔 ¿Quizás quisiste decir?</li>' : ''}
+        <li role="option" id="sug-${i}" data-word="${esc(w.palabra)}" aria-selected="false">
           <span aria-hidden="true">${esc(w.emoji)}</span> ${esc(w.palabra)} <small>${esc(w.tipo)}</small>
         </li>`).join('');
       els.sugg.hidden = false;
@@ -531,7 +570,7 @@
   }
 
   function moveActive(step) {
-    const items = $$('li', els.sugg);
+    const items = $$('li[role="option"]', els.sugg);
     if (!items.length) return;
     activeIndex = (activeIndex + step + items.length) % items.length;
     items.forEach((li, i) => {
@@ -562,7 +601,7 @@
     else if (e.key === 'Escape') hideSuggestions();
     else if (e.key === 'Enter' && activeIndex >= 0) {
       e.preventDefault();
-      const word = $$('li', els.sugg)[activeIndex].dataset.word;
+      const word = $$('li[role="option"]', els.sugg)[activeIndex].dataset.word;
       els.input.value = word;
       hideSuggestions();
       goWord(word);
@@ -583,11 +622,13 @@
   });
 
   document.addEventListener('click', e => {
-    const t = e.target.closest('[data-word],[data-speak],[data-fav],[data-share],[data-lang-toggle],[data-level],[data-letter]');
+    const t = e.target.closest('[data-word],[data-forzar],[data-speak],[data-fav],[data-share],[data-lang-toggle],[data-level],[data-letter]');
     if (!t) return;
     const d = t.dataset;
 
-    if (d.word !== undefined) {
+    if (d.forzar !== undefined) {
+      location.hash = `#/buscar/${encodeURIComponent(d.forzar)}`;
+    } else if (d.word !== undefined) {
       hideSuggestions();
       els.input.value = d.word;
       goWord(d.word);

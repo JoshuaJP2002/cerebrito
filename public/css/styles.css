@@ -135,7 +135,35 @@ main { flex: 1; width: 100%; max-width: 1040px; margin: 0 auto; padding: clamp(1
   border-radius: 10px; cursor: pointer; font-weight: 700;
 }
 .suggestions li small { margin-left: auto; color: var(--muted); font-weight: 600; }
-.suggestions li:hover, .suggestions li.active { background: var(--lila); }
+.suggestions li[role="option"]:hover, .suggestions li.active { background: var(--lila); }
+.suggestions li.sugg-header {
+  cursor: default; font-size: .78rem; font-weight: 800; color: var(--muted);
+  padding: .5rem .8rem .2rem; margin-top: .2rem; border-top: 1px dashed var(--lila);
+}
+.suggestions li.sugg-header:first-child { border-top: none; margin-top: 0; }
+
+/* ---------- ¿Quizás quisiste buscar? ---------- */
+.quizas-card .word-head { margin-bottom: 1.1rem; }
+.quizas-label { color: var(--muted); font-weight: 700; font-size: .95rem; }
+.quizas-title { font-size: clamp(1.5rem, 4.5vw, 2rem); }
+.quizas-options { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: .6rem; margin-bottom: 1.1rem; }
+.quizas-option {
+  display: flex; align-items: center; gap: .75rem; text-align: left;
+  background: linear-gradient(135deg, var(--rosa), var(--durazno));
+  padding: .8rem 1rem; border-radius: var(--radius-sm); transition: transform .15s, box-shadow .15s;
+}
+.quizas-option:nth-child(2n) { background: linear-gradient(135deg, var(--lila), var(--cielo)); }
+.quizas-option:hover { transform: translateY(-2px); box-shadow: var(--shadow-sm); }
+.quizas-emoji { font-size: 1.6rem; }
+.quizas-text { flex: 1; display: flex; flex-direction: column; line-height: 1.25; }
+.quizas-text strong { font-family: var(--font-title); font-size: 1.25rem; font-weight: 600; }
+.quizas-text small { color: #4F4A68; font-weight: 600; }
+.quizas-arrow { font-weight: 800; color: #4F4A68; }
+.btn-link {
+  font-weight: 700; color: var(--muted); padding: .4rem .2rem;
+  text-decoration: underline; text-underline-offset: 3px;
+}
+.btn-link:hover { color: var(--text); }
 
 /* ---------- Controles ---------- */
 .controls { display: flex; flex-wrap: wrap; justify-content: center; gap: 1rem 2rem; margin-bottom: 1rem; }

@@ -19,7 +19,8 @@ Cuando alguien busca una palabra que aún no existe, **el servidor la genera con
 
 | Función | Descripción |
 |---|---|
-| 🔎 Búsqueda inteligente | Autocompletado, ignora tildes (`arbol` → *árbol*) y conserva la ñ |
+| 🔎 Búsqueda inteligente | Autocompletado que tolera errores (`girafa` → *jirafa*), ignora tildes y conserva la ñ |
+| 🤔 ¿Quizás quisiste buscar? | Si una palabra parece mal escrita, ofrece opciones **antes** de gastar en IA, con opción de buscarla de todos modos |
 | 🤖 Palabras ilimitadas | Si la palabra no está guardada, se genera con la API de Claude y se guarda para siempre en Turso |
 | 🔁 Formas flexionadas | `perros` lleva a *perro*, `corriendo` lleva a *correr* (se guardan como alias) |
 | 🧒🧑 Selector de nivel | Definición para niños y jóvenes, para adultos, o **ambas** |
@@ -50,7 +51,7 @@ Servidor Express ──► ¿Está en la BD? ──sí──► responde al inst
 - **Base de datos:** libSQL (compatible con SQLite) · archivo local en desarrollo y **Turso** en producción
 - **IA:** API de Claude (modelo Haiku), con salida JSON validada
 - **Seguridad:** Helmet (CSP y cabeceras), límite de peticiones por IP, validación de entrada, límite diario de gasto, clave de API en `.env`
-- **Pruebas:** `node:test` (27 pruebas con bases de datos temporales e IA falsa)
+- **Pruebas:** `node:test` (39 pruebas con bases de datos temporales e IA falsa)
 - **Automatización:** GitHub Actions llena el diccionario cada noche
 
 ## 📁 Estructura
@@ -70,6 +71,7 @@ cerebrito/
 │   ├── ia.js             # Conexión con la API de Claude
 │   ├── validacion.js     # Revisa lo que devuelve la IA
 │   ├── db.js             # Base de datos (archivo local o Turso)
+│   ├── indice.js         # Índice en memoria para sugerencias tolerantes a errores
 │   ├── migrar.js         # Copia tus palabras locales a Turso
 │   ├── poblador.js       # Lógica del llenador automático
 │   ├── poblar.js         # Comando npm run poblar
