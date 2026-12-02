@@ -90,12 +90,48 @@
     toastTimer = setTimeout(() => els.toast.classList.remove('show'), 2400);
   }
 
+  // =========================================================
+  //  VOZ DEL NARRADOR
+  //  Busca la voz más natural que tenga el dispositivo:
+  //  las "Natural"/"Neural" de Microsoft Edge, las de Google, las "mejoradas" de Apple...
+  // =========================================================
+  const hayVoz = 'speechSynthesis' in window;
+  let voces = [];
+  const ACENTOS_LATINOS = ['es-MX', 'es-US', 'es-419', 'es-DO', 'es-CO', 'es-AR', 'es-CL', 'es-PE', 'es-VE'];
+
+  function cargarVoces() {
+    if (hayVoz) voces = speechSynthesis.getVoices();
+  }
+
+  function puntuarVoz(v, lang) {
+    const nombre = v.name.toLowerCase();
+    const vLang = v.lang.replace('_', '-');
+    let p = 0;
+    if (/natural|neural|online/.test(nombre)) p += 30;                  // voces neuronales (Edge, Windows)
+    if (/premium|enhanced|mejorada|siri/.test(nombre)) p += 20;         // voces mejoradas (Apple)
+    if (/google/.test(nombre)) p += 15;                                 // voces de Google (Chrome, Android)
+    if (vLang === lang) p += 8;                                         // mismo país exacto
+    if (lang.startsWith('es') && ACENTOS_LATINOS.includes(vLang)) p += 6; // español latinoamericano
+    if (/compact|espeak/.test(nombre)) p -= 20;                         // voces de baja calidad
+    return p;
+  }
+
+  function mejorVoz(lang) {
+    const base = lang.slice(0, 2);
+    const candidatas = voces.filter(v => v.lang.replace('_', '-').toLowerCase().startsWith(base));
+    if (!candidatas.length) return null;
+    return candidatas.reduce((mejor, v) => (puntuarVoz(v, lang) > puntuarVoz(mejor, lang) ? v : mejor));
+  }
+
   function speak(text, lang = 'es-ES') {
-    if (!('speechSynthesis' in window)) return toast('Tu navegador no puede leer en voz alta 😕');
+    if (!hayVoz) return toast('Tu navegador no puede leer en voz alta 😕');
     speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(text);
-    u.lang = lang;
-    u.rate = 0.9;
+    // Para español se busca primero un acento latinoamericano
+    const voz = mejorVoz(lang.startsWith('es') ? 'es-MX' : lang);
+    if (voz) { u.voice = voz; u.lang = voz.lang; } else { u.lang = lang; }
+    // Las voces neuronales ya suenan naturales a velocidad normal; las básicas se entienden mejor un poco más lentas
+    u.rate = voz && puntuarVoz(voz, lang) >= 15 ? 1 : 0.9;
     speechSynthesis.speak(u);
   }
 
@@ -280,15 +316,40 @@
       aria-label="${on ? 'Quitar de' : 'Agregar a'} favoritos">${on ? '💖' : '🤍'}</button>`;
   }
 
-  function definitionBlock(kind, def, example) {
+  function definitionBlock(kind, def, example, w) {
     const title = kind === 'kids' ? '🧒 Para niños y jóvenes' : '🧑 Para adultos';
+    // Texto listo para pegar: "mariposa (sustantivo femenino): definición\nEjemplo: ..."
+    const textoCopiar = `${w.palabra}${w.tipo ? ` (${w.tipo})` : ''}: ${def}${example ? `\nEjemplo: ${example}` : ''}`;
     return `
       <div class="def def-${kind}">
         <h3>${title}</h3>
         <p>${esc(def)}</p>
         ${example ? `<p class="example"><span>Ejemplo:</span> ${esc(example)}</p>` : ''}
-        <button class="mini-btn" data-speak="${esc(def)}" data-lang="es-ES">🔊 Escuchar</button>
+        <div class="def-actions">
+          <button class="mini-btn" data-speak="${esc(def)}" data-lang="es-ES">🔊 Escuchar</button>
+          <button class="mini-btn" data-copy="${esc(textoCopiar)}" aria-label="Copiar la definición ${kind === 'kids' ? 'para niños y jóvenes' : 'para adultos'}">📋 Copiar</button>
+        </div>
       </div>`;
+  }
+
+  /** Copia texto al portapapeles (con plan B para navegadores sin la API moderna). */
+  async function copiarTexto(texto) {
+    try {
+      await navigator.clipboard.writeText(texto);
+      return true;
+    } catch {
+      const area = document.createElement('textarea');
+      area.value = texto;
+      area.setAttribute('readonly', '');
+      area.style.position = 'fixed';
+      area.style.opacity = '0';
+      document.body.appendChild(area);
+      area.select();
+      let ok = false;
+      try { ok = document.execCommand('copy'); } catch { ok = false; }
+      area.remove();
+      return ok;
+    }
   }
 
   function translationsBlock(trad) {
@@ -330,8 +391,8 @@
           </div>
         </header>
         <div class="defs ${kids && adults ? 'two' : ''}">
-          ${kids ? definitionBlock('kids', w.simple, w.ejemploSimple) : ''}
-          ${adults ? definitionBlock('adults', w.adulto, w.ejemploAdulto) : ''}
+          ${kids ? definitionBlock('kids', w.simple, w.ejemploSimple, w) : ''}
+          ${adults ? definitionBlock('adults', w.adulto, w.ejemploAdulto, w) : ''}
         </div>
         ${synonyms}
         ${translationsBlock(w.traducciones)}
@@ -622,7 +683,7 @@
   });
 
   document.addEventListener('click', e => {
-    const t = e.target.closest('[data-word],[data-forzar],[data-speak],[data-fav],[data-share],[data-lang-toggle],[data-level],[data-letter]');
+    const t = e.target.closest('[data-word],[data-forzar],[data-copy],[data-speak],[data-fav],[data-share],[data-lang-toggle],[data-level],[data-letter]');
     if (!t) return;
     const d = t.dataset;
 
@@ -632,6 +693,15 @@
       hideSuggestions();
       els.input.value = d.word;
       goWord(d.word);
+    } else if (d.copy !== undefined) {
+      copiarTexto(d.copy).then(ok => {
+        if (!ok) return toast('No se pudo copiar 😕 Selecciona el texto y cópialo a mano.');
+        toast('Definición copiada 📋');
+        const original = t.textContent;
+        t.textContent = '✅ ¡Copiado!';
+        t.classList.add('copiado');
+        setTimeout(() => { t.textContent = original; t.classList.remove('copiado'); }, 1800);
+      });
     } else if (d.speak !== undefined) {
       speak(d.speak, d.lang);
     } else if (d.fav !== undefined) {
@@ -671,6 +741,12 @@
       loadExplore();
     }
   });
+
+  if (hayVoz) {
+    cargarVoces();
+    // Muchos navegadores cargan las voces un momento después
+    speechSynthesis.addEventListener('voiceschanged', cargarVoces);
+  }
 
   window.addEventListener('hashchange', route);
 

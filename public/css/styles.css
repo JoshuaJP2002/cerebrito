@@ -248,6 +248,8 @@ button.pill:hover { background: var(--rosa); }
   font-weight: 700; font-size: .85rem; transition: background .2s;
 }
 .mini-btn:hover { background: var(--white); }
+.mini-btn.copiado { background: var(--menta); }
+.def-actions { display: flex; flex-wrap: wrap; gap: .4rem; }
 
 .synonyms { margin-bottom: 1.25rem; }
 .synonyms > span { font-weight: 800; margin-right: .3rem; }
