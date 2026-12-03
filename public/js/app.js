@@ -410,7 +410,7 @@
     return `
       <article class="word-card quizas-card">
         <header class="word-head">
-          <span class="word-emoji" aria-hidden="true">🤔</span>
+          ${mascotaMini('confundido')}
           <div class="word-info">
             <p class="quizas-label">Buscaste «${esc(c.q)}»</p>
             <h2 class="quizas-title">¿Quizás quisiste buscar?</h2>
@@ -444,7 +444,7 @@
     return `
       <article class="word-card">
         <header class="word-head">
-          <span class="word-emoji" aria-hidden="true">${c.tipo === 'no-existe' ? '🤔' : '🔎'}</span>
+          ${c.tipo === 'no-existe' ? mascotaMini('triste') : '<span class="word-emoji" aria-hidden="true">🔎</span>'}
           <div class="word-info">
             <h2 class="word-title">${esc(c.q)}</h2>
             <p class="word-meta"><span class="tag">${c.tipo === 'no-existe' ? 'no encontrada' : 'búsqueda en línea'}</span></p>
@@ -456,18 +456,46 @@
       </article>`;
   }
 
+  // ---------- Mascota (public/js/mascota.js) ----------
+  const mascota = (estado, texto, opciones) => (window.Mascota ? window.Mascota.dialogo(estado, texto, opciones) : '');
+  const mascotaMini = estado => (window.Mascota
+    ? `<span class="word-emoji mascota-mini" aria-hidden="true">${window.Mascota.svg(estado, { tamano: 72 })}</span>`
+    : '<span class="word-emoji" aria-hidden="true">🤔</span>');
+
+  // Confeti para celebrar una palabra nueva (se elimina solo)
+  function confeti() {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const colores = ['#FF9EB5', '#B9A3F5', '#7FD8B8', '#8CC4F5', '#FFD66B'];
+    const capa = document.createElement('div');
+    capa.className = 'confeti';
+    capa.setAttribute('aria-hidden', 'true');
+    capa.innerHTML = Array.from({ length: 36 }, (_, i) =>
+      `<span style="left:${Math.random() * 100}%;background:${colores[i % colores.length]};` +
+      `animation-delay:${(Math.random() * 0.4).toFixed(2)}s;animation-duration:${(1.6 + Math.random() * 1.2).toFixed(2)}s;` +
+      `transform:rotate(${Math.round(Math.random() * 360)}deg)"></span>`).join('');
+    document.body.appendChild(capa);
+    setTimeout(() => capa.remove(), 3500);
+  }
+
   function renderResult() {
     const c = state.current;
-    if (c.type === 'home') els.result.innerHTML = wordCard(c.word, '✨ Palabra del día');
-    else if (c.type === 'word') els.result.innerHTML = wordCard(c.word, c.nueva ? '🆕 ¡Palabra nueva en el diccionario!' : '');
+    if (c.type === 'home') {
+      els.result.innerHTML =
+        mascota('saludo', `${window.Mascota ? window.Mascota.saludoDelDia() : '¡Hola!'} Soy <strong>Cerebrito</strong> 🧠 Hoy te enseño esta palabra:`) +
+        wordCard(c.word, '✨ Palabra del día');
+    } else if (c.type === 'word') {
+      els.result.innerHTML = (c.nueva
+        ? mascota('celebrando', '¡Descubriste una palabra nueva! Ya la guardé en el diccionario 🎉')
+        : '') + wordCard(c.word, c.nueva ? '🆕 ¡Palabra nueva en el diccionario!' : '');
+      if (c.nueva && !c.celebrada) { c.celebrada = true; confeti(); }
+    }
     else if (c.type === 'missing') els.result.innerHTML = missingCard(c);
     else if (c.type === 'loading') {
-      els.result.innerHTML = `
-        <div class="loading">
-          ${c.q ? `Buscando «${esc(c.q)}»<span class="dots"></span>` : 'Cargando<span class="dots"></span>'}
-          ${c.q && state.modo === 'servidor' && state.ia
-            ? '<p class="loading-hint">Si es una palabra nueva, la estamos escribiendo para ti ✍️ (puede tardar unos segundos)</p>' : ''}
-        </div>`;
+      const texto = !c.q ? 'Un momento…'
+        : state.modo === 'servidor' && state.ia
+          ? `Déjame pensar en «${esc(c.q)}»… Si es una palabra nueva, la estoy escribiendo para ti ✍️`
+          : `Buscando «${esc(c.q)}»…`;
+      els.result.innerHTML = `<div class="loading">${mascota('pensando', `${texto}<span class="dots"></span>`)}</div>`;
     }
   }
 
@@ -545,14 +573,14 @@
     ex.palabras = [...ex.palabras, ...r.palabras];
     els.exploreGrid.innerHTML = ex.palabras.length
       ? ex.palabras.map(miniCard).join('')
-      : '<div class="empty"><span>🔤</span><p>Todavía no hay palabras con esta letra.</p></div>';
+      : `<div class="empty">${mascota('confundido', 'Todavía no hay palabras con esta letra. ¡Pronto llegarán más!')}</div>`;
     els.exploreMore.hidden = ex.pagina >= ex.paginas;
   }
 
   function renderFavs() {
     els.favGrid.innerHTML = state.favs.length
       ? [...state.favs].sort((a, b) => a.palabra.localeCompare(b.palabra, 'es')).map(miniCard).join('')
-      : `<div class="empty"><span>🤍</span><p>Aún no tienes favoritos. Toca el corazón en cualquier palabra para guardarla aquí.</p></div>`;
+      : `<div class="empty">${mascota('durmiendo', 'Aún no tienes favoritos… Toca el 🤍 en cualquier palabra para guardarla aquí.')}</div>`;
   }
 
   // =========================================================
@@ -779,6 +807,9 @@
     : null;
 
   // ---------- Inicio ----------
+  const logo = $('.brand-icon');
+  if (logo && window.Mascota) logo.innerHTML = window.Mascota.svg('feliz', { tamano: 40, titulo: 'Cerebrito' });
+
   (async () => {
     renderLevels();
     renderLangs();

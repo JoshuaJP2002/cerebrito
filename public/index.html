@@ -6,7 +6,7 @@
   <title>Cerebrito · Diccionario para todas las edades</title>
   <meta name="description" content="Diccionario con definiciones para niños, jóvenes y adultos, y traducciones a varios idiomas.">
   <meta name="theme-color" content="#FFD6E0">
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🧠</text></svg>">
+  <link rel="icon" type="image/svg+xml" href="img/cerebrito.svg">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600&family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet">
@@ -93,6 +93,7 @@
     <!-- ===== Vista: Países (lista) ===== -->
     <section id="view-paises" class="view" hidden>
       <div class="hero">
+        <div id="paises-mascota"></div>
         <h1>🌎 Países del mundo</h1>
         <p class="hero-sub">Historia, geografía y cultura de <span id="paises-total">195</span> países, explicadas para cada edad.</p>
 
@@ -130,6 +131,7 @@
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
+  <script src="js/mascota.js"></script>
   <script src="js/data.js"></script>
   <script src="js/paises.js"></script>
   <script src="js/app.js"></script>

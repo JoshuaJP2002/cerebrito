@@ -458,3 +458,63 @@ button.pill:hover { background: var(--rosa); }
   .dato-valor { font-size: .95rem; }
   .mapa-caja { aspect-ratio: 4 / 3; }
 }
+
+/* =========================================================
+   Mascota Cerebrito
+   ========================================================= */
+.brand-icon { background: none; width: auto; height: auto; }
+.brand-icon .mascota-svg { display: block; }
+
+.mascota-dialogo {
+  display: flex; align-items: center; justify-content: center; gap: .6rem;
+  max-width: 620px; margin: 0 auto 1.4rem; text-align: left;
+}
+.mascota { flex-shrink: 0; }
+.mascota-svg { display: block; overflow: visible; }
+.burbuja {
+  position: relative; background: var(--white); color: var(--text);
+  padding: .8rem 1.1rem; border-radius: 20px; box-shadow: var(--shadow-sm);
+  font-weight: 700; line-height: 1.45; animation: burbuja-entra .4s ease-out;
+}
+.burbuja::before {
+  content: ''; position: absolute; left: -9px; top: 50%; transform: translateY(-50%);
+  border: 10px solid transparent; border-right-color: var(--white); border-left: 0;
+}
+.loading .mascota-dialogo { margin: 1.5rem auto; }
+.empty .mascota-dialogo { margin: .5rem auto 1rem; }
+.empty .burbuja { color: var(--muted); }
+#paises-mascota .mascota-dialogo { margin-bottom: 1rem; }
+
+.word-emoji.mascota-mini { background: none; width: auto; height: auto; }
+.word-emoji.mascota-mini .mascota-svg { width: clamp(64px, 14vw, 84px); height: auto; }
+
+/* Animaciones (suaves; se apagan con "reducir movimiento") */
+.mascota-svg .masc-cuerpo-grupo { transform-box: fill-box; transform-origin: 50% 100%; animation: masc-flotar 3.4s ease-in-out infinite; }
+.mascota--saludo .masc-brazo-der { transform-box: fill-box; transform-origin: 0% 100%; animation: masc-saludar .9s ease-in-out 4; }
+.mascota--celebrando .masc-cuerpo-grupo { animation: masc-saltar .55s ease-in-out infinite alternate; }
+.mascota--celebrando .masc-chispas { animation: masc-brillar 1s ease-in-out infinite alternate; }
+.mascota--pensando .masc-ideas circle { animation: masc-idea 1.5s ease-in-out infinite; }
+.mascota--pensando .masc-ideas circle:nth-child(2) { animation-delay: .25s; }
+.mascota--pensando .masc-ideas circle:nth-child(3) { animation-delay: .5s; }
+.mascota--confundido .masc-pregunta { transform-box: fill-box; transform-origin: 50% 100%; animation: masc-pregunta 1.6s ease-in-out infinite; }
+.mascota--durmiendo .masc-zzz { animation: masc-zzz 2.4s ease-in-out infinite; }
+.mascota--durmiendo .masc-cuerpo-grupo { animation-duration: 4.5s; }
+
+@keyframes masc-flotar { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }
+@keyframes masc-saludar { 0%, 100% { transform: rotate(0); } 50% { transform: rotate(-18deg); } }
+@keyframes masc-saltar { from { transform: translateY(0) scale(1, 1); } to { transform: translateY(-7px) scale(1.02, .98); } }
+@keyframes masc-brillar { from { opacity: .4; } to { opacity: 1; } }
+@keyframes masc-idea { 0%, 100% { opacity: .35; } 50% { opacity: 1; } }
+@keyframes masc-pregunta { 0%, 100% { transform: rotate(-8deg); } 50% { transform: rotate(10deg) translateY(-2px); } }
+@keyframes masc-zzz { 0% { opacity: 0; transform: translateY(4px); } 40% { opacity: 1; } 100% { opacity: 0; transform: translateY(-6px); } }
+@keyframes burbuja-entra { from { opacity: 0; transform: translateX(-6px) scale(.97); } to { opacity: 1; transform: none; } }
+
+/* Confeti */
+.confeti { position: fixed; inset: 0; pointer-events: none; z-index: 60; overflow: hidden; }
+.confeti span { position: absolute; top: -12px; width: 9px; height: 14px; border-radius: 2px; animation-name: confeti-cae; animation-timing-function: cubic-bezier(.25, .6, .5, 1); animation-fill-mode: forwards; }
+@keyframes confeti-cae { to { top: 105%; transform: translateX(40px) rotate(540deg); opacity: .8; } }
+
+@media (max-width: 600px) {
+  .mascota-dialogo .mascota-svg { width: 64px; height: 64px; }
+  .burbuja { font-size: .92rem; padding: .65rem .9rem; }
+}

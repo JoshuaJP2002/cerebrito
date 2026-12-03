@@ -27,6 +27,8 @@ window.CerebritoPaises = function crearPaises(h) {
     actual: null            // datos del país abierto
   };
 
+  const mascota = (estado, texto) => (window.Mascota ? window.Mascota.dialogo(estado, texto) : `<p>${texto}</p>`);
+
   const bandera = codigo2 => `${apiBase}/banderas/${codigo2}.svg`;
   const imgBandera = (p, clase = 'flag-sm') =>
     `<img class="${clase}" src="${bandera(p.codigo2)}" alt="" loading="lazy" width="40" height="30">`;
@@ -146,7 +148,9 @@ window.CerebritoPaises = function crearPaises(h) {
 
   async function mostrarLista() {
     document.title = 'Países · Cerebrito';
-    if (!st.lista) els.grid.innerHTML = '<div class="loading">Cargando países<span class="dots"></span></div>';
+    const zonaMascota = $('#paises-mascota');
+    if (zonaMascota && !zonaMascota.innerHTML) zonaMascota.innerHTML = mascota('saludo', '¿A qué país viajamos hoy? ✈️ Busca uno o explora la lista.');
+    if (!st.lista) els.grid.innerHTML = `<div class="loading">${mascota('pensando', 'Preparando el mapa del mundo…')}</div>`;
     try {
       await cargarLista();
     } catch {
@@ -315,7 +319,7 @@ window.CerebritoPaises = function crearPaises(h) {
 
   async function mostrarPais(codigo) {
     document.title = 'Países · Cerebrito';
-    els.detalle.innerHTML = '<div class="loading">Cargando país<span class="dots"></span></div>';
+    els.detalle.innerHTML = `<div class="loading">${mascota('pensando', 'Abriendo el atlas…')}</div>`;
     let r;
     try {
       r = await getJSON(`/api/paises/${encodeURIComponent(codigo)}`);
@@ -324,7 +328,7 @@ window.CerebritoPaises = function crearPaises(h) {
       return;
     }
     if (!r.ok) {
-      els.detalle.innerHTML = '<div class="empty"><span>🤔</span><p>No encontramos ese país.</p><a href="#/paises" class="btn-soft">Ver todos los países</a></div>';
+      els.detalle.innerHTML = `<div class="empty">${mascota('confundido', 'Hmm… no encontré ese país.')}<a href="#/paises" class="btn-soft">Ver todos los países</a></div>`;
       return;
     }
     st.actual = r.body;
