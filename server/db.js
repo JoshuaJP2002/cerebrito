@@ -35,6 +35,21 @@ const ESQUEMA = `
     termino TEXT PRIMARY KEY,
     fecha   TEXT NOT NULL DEFAULT (datetime('now'))
   );
+
+  -- Textos de cada país (generados a partir de Wikipedia) y su población oficial
+  CREATE TABLE IF NOT EXISTS paises (
+    codigo          TEXT PRIMARY KEY,               -- ISO 3166 alfa-3, ej. DOM
+    contenido       TEXT,                           -- JSON con resumen, geografía, historia, cultura...
+    poblacion       INTEGER,                        -- Banco Mundial
+    poblacion_anio  TEXT,
+    wiki_titulo     TEXT,
+    wiki_url        TEXT,
+    wiki_revision   TEXT,
+    wiki_fecha      TEXT,
+    modelo          TEXT,
+    avisos          TEXT,                           -- JSON: elementos quitados por la verificación
+    generado        TEXT
+  );
 `;
 
 const COLUMNAS = ['id', 'palabra', 'emoji', 'tipo', 'silabas', 'apta_ninos', 'simple', 'ejemplo_simple',
@@ -186,6 +201,61 @@ export async function abrirBaseDeDatos({ url = 'file:cerebrito.db', authToken } 
 
     async sumarConsulta(id) {
       await db.execute({ sql: 'UPDATE palabras SET consultas = consultas + 1 WHERE id = ?', args: [id] });
+    },
+
+    // ---------- Países ----------
+
+    /** Guarda la población oficial de muchos países (Map código → { poblacion, anio }). */
+    async guardarPoblaciones(mapa) {
+      const lote = [...mapa].map(([codigo, { poblacion, anio }]) => ({
+        sql: `INSERT INTO paises (codigo, poblacion, poblacion_anio) VALUES (?, ?, ?)
+              ON CONFLICT(codigo) DO UPDATE SET poblacion = excluded.poblacion, poblacion_anio = excluded.poblacion_anio`,
+        args: [codigo, poblacion, anio]
+      }));
+      if (lote.length) await db.batch(lote, 'write');
+      return lote.length;
+    },
+
+    async guardarContenidoPais(codigo, { contenido, wiki, modelo, avisos = [] }) {
+      await db.execute({
+        sql: `INSERT INTO paises (codigo, contenido, wiki_titulo, wiki_url, wiki_revision, wiki_fecha, modelo, avisos, generado)
+              VALUES (?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
+              ON CONFLICT(codigo) DO UPDATE SET contenido = excluded.contenido, wiki_titulo = excluded.wiki_titulo,
+                wiki_url = excluded.wiki_url, wiki_revision = excluded.wiki_revision, wiki_fecha = excluded.wiki_fecha,
+                modelo = excluded.modelo, avisos = excluded.avisos, generado = excluded.generado`,
+        args: [codigo, JSON.stringify(contenido), wiki.titulo, wiki.url, wiki.revision, wiki.fecha, modelo, JSON.stringify(avisos)]
+      });
+    },
+
+    /** Map código → título del artículo de Wikipedia usado. */
+    async titulosWikipedia() {
+      const filas = await todos('SELECT codigo, wiki_titulo FROM paises WHERE wiki_titulo IS NOT NULL');
+      return new Map(filas.map(f => [f.codigo, f.wiki_titulo]));
+    },
+
+    /** Datos guardados de un país, o null. */
+    async pais(codigo) {
+      const f = await uno('SELECT * FROM paises WHERE codigo = ?', [codigo]);
+      if (!f) return null;
+      return {
+        contenido: f.contenido ? JSON.parse(f.contenido) : null,
+        poblacion: f.poblacion == null ? null : Number(f.poblacion),
+        poblacionAnio: f.poblacion_anio || null,
+        wiki: f.wiki_url ? { titulo: f.wiki_titulo, url: f.wiki_url, revision: f.wiki_revision, fecha: f.wiki_fecha } : null,
+        generado: f.generado
+      };
+    },
+
+    /** Resumen de todos los países guardados: Map código → { capital, tieneContenido, poblacion, poblacionAnio }. */
+    async resumenPaises() {
+      const filas = await todos(`SELECT codigo, json_extract(contenido, '$.capital') AS capital,
+                                        contenido IS NOT NULL AS tiene, poblacion, poblacion_anio FROM paises`);
+      return new Map(filas.map(f => [f.codigo, {
+        capital: f.capital || '',
+        tieneContenido: Number(f.tiene) === 1,
+        poblacion: f.poblacion == null ? null : Number(f.poblacion),
+        poblacionAnio: f.poblacion_anio || null
+      }]));
     },
 
     /** Datos mínimos de todas las palabras, para el índice de búsqueda en memoria. */

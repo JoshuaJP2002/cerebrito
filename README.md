@@ -6,6 +6,7 @@ Diccionario web en español que explica cada palabra de **dos formas**:
 - 🧑 **Para adultos**: definiciones completas y precisas.
 
 Traduce cada palabra a **inglés, francés, portugués, italiano y alemán** y la lee en voz alta.
+Incluye además un apartado de **🌎 Países**: historia, geografía y cultura de los 195 países del mundo.
 Cuando alguien busca una palabra que aún no existe, **el servidor la genera con IA, la valida y la guarda**. Así el diccionario crece solo con cada búsqueda.
 
 > 🔗 **Demo en vivo:** https://cerebrito-6py1.onrender.com
@@ -29,6 +30,8 @@ Cuando alguien busca una palabra que aún no existe, **el servidor la genera con
 | 🔊 Pronunciación | Web Speech API |
 | 💖 Favoritos e historial | Guardados en el navegador (`localStorage`) |
 | 🧭 Explorar A–Z | Lista paginada con botón "Cargar más" |
+| 🌎 Países | 195 países con datos oficiales, mapa, y textos de resumen, geografía, historia (con línea de tiempo), cultura y curiosidades |
+| 📋 Copiar y 🔊 escuchar | Cada definición y cada texto se puede copiar o escuchar con la voz más natural del dispositivo |
 | 📦 Modo sin servidor | Si abres solo el HTML, funciona con las 30 palabras de `data.js` |
 | 📱 Responsive y accesible | Celular, tableta y computadora · ARIA · foco visible |
 
@@ -51,7 +54,7 @@ Servidor Express ──► ¿Está en la BD? ──sí──► responde al inst
 - **Base de datos:** libSQL (compatible con SQLite) · archivo local en desarrollo y **Turso** en producción
 - **IA:** API de Claude (modelo Haiku), con salida JSON validada
 - **Seguridad:** Helmet (CSP y cabeceras), límite de peticiones por IP, validación de entrada, límite diario de gasto, clave de API en `.env`
-- **Pruebas:** `node:test` (39 pruebas con bases de datos temporales e IA falsa)
+- **Pruebas:** `node:test` (57 pruebas con bases de datos temporales e IA falsa)
 - **Automatización:** GitHub Actions llena el diccionario cada noche
 
 ## 📁 Estructura
@@ -63,6 +66,7 @@ cerebrito/
 │   ├── css/styles.css
 │   └── js/
 │       ├── app.js        # Lógica (modo servidor o local)
+│       ├── paises.js     # Apartado de países
 │       └── data.js       # 30 palabras iniciales (también sirven de semilla)
 ├── server/               # Backend
 │   ├── index.js          # Arranque (npm start)
@@ -75,6 +79,13 @@ cerebrito/
 │   ├── migrar.js         # Copia tus palabras locales a Turso
 │   ├── poblador.js       # Lógica del llenador automático
 │   ├── poblar.js         # Comando npm run poblar
+│   ├── generarPaises.js  # Comando npm run paises
+│   └── paises/
+│       ├── datos.js          # 195 países: datos oficiales en español
+│       ├── poblacion.js      # Población del Banco Mundial
+│       ├── wikipedia.js      # Descarga y recorta el artículo de cada país
+│       ├── generador.js      # Resume el artículo con IA
+│       └── verificacion.js   # Comprueba años y cifras contra Wikipedia
 │   ├── semilla.js        # Carga las palabras iniciales
 │   └── utils.js
 ├── data/palabras-comunes.txt   # Lista de palabras para el llenador
@@ -182,6 +193,34 @@ El workflow `.github/workflows/poblar.yml` lo ejecuta todos los días a las 3:00
 También puedes ejecutarlo a mano en **Actions → Poblar diccionario → Run workflow**.
 
 > GitHub pausa los workflows programados si el repositorio pasa 60 días sin actividad.
+
+## 🌎 Apartado de Países
+
+Para que la información sea confiable, cada dato viene de una fuente verificable:
+
+| Dato | Fuente |
+|---|---|
+| Capital, idiomas, moneda, superficie, vecinos, coordenadas | [mledoze/countries](https://github.com/mledoze/countries) (ODbL) + nombres en español de CLDR |
+| Población (con el año del dato) | API del Banco Mundial, indicador `SP.POP.TOTL` |
+| Resumen, geografía, historia, cultura y curiosidades | Artículo de **Wikipedia en español** de cada país (CC BY-SA 4.0), resumido con IA |
+| Banderas | [flag-icons](https://github.com/lipis/flag-icons) (MIT) |
+| Mapa | OpenStreetMap |
+
+**Cómo se evita que la IA invente datos:**
+1. La IA no escribe de memoria: recibe el artículo de Wikipedia y solo puede resumirlo.
+2. Cada año y cada cifra del texto generado se busca en el artículo. Si un párrafo tiene una cifra que no está, se vuelve a generar; si es un elemento de una lista, se elimina.
+3. Cada página muestra el enlace al artículo usado y la fecha de su versión.
+
+Se incluyen los 193 miembros de la ONU y los 2 Estados observadores (Palestina y Ciudad del Vaticano).
+
+### Generar los textos
+```bash
+npm run paises -- --ver              # cuántos faltan y costo estimado (no gasta nada)
+npm run paises -- --solo DOM         # generar un país para probar
+npm run paises                       # generar todos los que faltan
+npm run paises -- --regenerar --solo DOM   # volver a generar uno
+```
+Usa el modelo Sonnet (más preciso para resumir) y genera 3 países a la vez. Si se interrumpe, al volver a ejecutarlo continúa con los que faltan. Generar los 195 cuesta alrededor de $10 USD, una sola vez.
 
 ## 💰 Control de gastos
 

@@ -278,7 +278,7 @@
   }
 
   function renderLevels() {
-    $$('button', els.levels).forEach(b => {
+    $$('[data-level]').forEach(b => {
       const on = b.dataset.level === state.level;
       b.classList.toggle('active', on);
       b.setAttribute('aria-checked', String(on));
@@ -569,12 +569,13 @@
     let hash = '';
     try { hash = decodeURIComponent(location.hash.slice(1)); } catch { hash = ''; }
     const [, view = '', param = ''] = hash.split('/');
-    const known = { '': 'inicio', palabra: 'inicio', buscar: 'inicio', explorar: 'explorar', favoritos: 'favoritos' };
+    const known = { '': 'inicio', palabra: 'inicio', buscar: 'inicio', explorar: 'explorar', favoritos: 'favoritos', paises: 'paises', pais: 'pais' };
     const v = known[view] || 'inicio';
+    state.vista = v;
 
     $$('.view').forEach(s => { s.hidden = s.id !== `view-${v}`; });
     $$('[data-nav]').forEach(a => {
-      const on = a.dataset.nav === v;
+      const on = a.dataset.nav === (v === 'pais' ? 'paises' : v);
       a.classList.toggle('active', on);
       if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
     });
@@ -586,6 +587,11 @@
     } else if (v === 'explorar') {
       loadExplore();
       document.title = 'Explorar · Cerebrito';
+    } else if (v === 'paises') {
+      paises?.mostrarLista();
+    } else if (v === 'pais') {
+      if (/^[A-Za-z]{3}$/.test(param)) paises?.mostrarPais(param.toUpperCase());
+      else location.hash = '#/paises';
     } else {
       renderFavs();
       document.title = 'Favoritos · Cerebrito';
@@ -614,17 +620,27 @@
       if (suggController) suggController.abort();
       suggController = new AbortController();
       let list = [];
-      try { list = await Fuente.sugerencias(q, suggController.signal); } catch { return; }
+      let listaPaises = [];
+      try {
+        [list, listaPaises] = await Promise.all([
+          Fuente.sugerencias(q, suggController.signal),
+          state.modo === 'servidor' && paises && q.length >= 3 ? paises.sugerirPaises(q, 2) : []
+        ]);
+      } catch { return; }
       if (els.input.value.trim() !== q) return;
       activeIndex = -1;
-      if (!list.length) return hideSuggestions();
+      if (!list.length && !listaPaises.length) return hideSuggestions();
       // Las parecidas (posibles errores de escritura) van debajo de un pequeño título
       const primeraParecida = list.findIndex(w => w.coincidencia === 'parecida');
       els.sugg.innerHTML = list.map((w, i) =>
         `${i === primeraParecida ? '<li class="sugg-header" role="presentation">🤔 ¿Quizás quisiste decir?</li>' : ''}
         <li role="option" id="sug-${i}" data-word="${esc(w.palabra)}" aria-selected="false">
           <span aria-hidden="true">${esc(w.emoji)}</span> ${esc(w.palabra)} <small>${esc(w.tipo)}</small>
-        </li>`).join('');
+        </li>`).join('') +
+        (listaPaises.length ? '<li class="sugg-header" role="presentation">🌎 Países</li>' + listaPaises.map((p, i) =>
+          `<li role="option" id="sug-p${i}" data-pais="${p.codigo}" aria-selected="false">
+            <img class="flag-xs" src="${API_BASE}/banderas/${p.codigo2}.svg" alt="" width="20" height="15"> ${esc(p.nombre)} <small>país · ${esc(p.continente)}</small>
+          </li>`).join('') : '');
       els.sugg.hidden = false;
       els.input.setAttribute('aria-expanded', 'true');
     }, state.modo === 'servidor' ? 150 : 0);
@@ -662,7 +678,13 @@
     else if (e.key === 'Escape') hideSuggestions();
     else if (e.key === 'Enter' && activeIndex >= 0) {
       e.preventDefault();
-      const word = $$('li[role="option"]', els.sugg)[activeIndex].dataset.word;
+      const elegido = $$('li[role="option"]', els.sugg)[activeIndex];
+      if (elegido.dataset.pais) {
+        hideSuggestions();
+        location.hash = `#/pais/${elegido.dataset.pais}`;
+        return;
+      }
+      const word = elegido.dataset.word;
       els.input.value = word;
       hideSuggestions();
       goWord(word);
@@ -736,6 +758,7 @@
       store.set('nivel', state.level);
       renderLevels();
       renderResult();
+      if (state.vista === 'pais') paises?.renderPais();
     } else if (d.letter !== undefined) {
       state.explore.letra = d.letter;
       loadExplore();
@@ -749,6 +772,11 @@
   }
 
   window.addEventListener('hashchange', route);
+
+  // ---------- Módulo de países (public/js/paises.js) ----------
+  const paises = window.CerebritoPaises
+    ? window.CerebritoPaises({ $, $$, esc, norm, levenshtein, tolerancia, toast, getJSON, copiarTexto, apiBase: API_BASE, estado: () => state })
+    : null;
 
   // ---------- Inicio ----------
   (async () => {

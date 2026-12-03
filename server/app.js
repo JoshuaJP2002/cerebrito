@@ -5,6 +5,7 @@ import express from 'express';
 import helmet from 'helmet';
 import rateLimit from 'express-rate-limit';
 import { esTerminoValido, normalizar } from './utils.js';
+import { listaPaises, paisPorCodigo, letraInicial, rectanguloMapa, CARPETA_BANDERAS } from './paises/datos.js';
 
 const CARPETA_PUBLICA = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
 const sinId = ({ id, ...resto }) => resto;
@@ -29,6 +30,7 @@ export function crearApp({
         'style-src': ["'self'", 'https://fonts.googleapis.com'],
         'font-src': ["'self'", 'https://fonts.gstatic.com'],
         'img-src': ["'self'", 'data:'],
+        'frame-src': ['https://www.openstreetmap.org'],          // mapa de cada país
         'connect-src': ["'self'", 'https://api.mymemory.translated.net']
       }
     }
@@ -123,8 +125,57 @@ export function crearApp({
     return p ? res.json({ palabra: sinId(p) }) : res.status(404).json({ error: 'vacio' });
   });
 
+  // ---------- Países ----------
+  // El resumen de la base de datos se guarda 60 s en memoria (la lista se pide seguido y cambia poco)
+  let cacheResumen = { hasta: 0, datos: null };
+  async function resumenPaises() {
+    if (Date.now() < cacheResumen.hasta) return cacheResumen.datos;
+    const datos = await db.resumenPaises();
+    cacheResumen = { hasta: Date.now() + 60_000, datos };
+    return datos;
+  }
+
+  const capitalDe = (pais, guardado) => guardado?.capital || pais.capitalOriginal.join(', ');
+
+  api.get('/paises', async (req, res) => {
+    const resumen = await resumenPaises();
+    const paises = listaPaises().map(p => ({
+      codigo: p.codigo,
+      codigo2: p.codigo2,
+      nombre: p.nombre,
+      alternativos: p.alternativos,
+      continente: p.continente,
+      capital: capitalDe(p, resumen.get(p.codigo)),
+      letra: letraInicial(p.nombre),
+      listo: Boolean(resumen.get(p.codigo)?.tieneContenido)
+    }));
+    res.set('Cache-Control', 'public, max-age=60');
+    res.json({ total: paises.length, listos: paises.filter(p => p.listo).length, paises });
+  });
+
+  api.get('/paises/:codigo', async (req, res) => {
+    const pais = /^[A-Za-z]{3}$/.test(req.params.codigo) ? paisPorCodigo(req.params.codigo) : null;
+    if (!pais) return res.status(404).json({ error: 'pais-no-encontrado' });
+    const guardado = await db.pais(pais.codigo);
+    res.json({
+      pais: {
+        ...pais,
+        capital: capitalDe(pais, { capital: guardado?.contenido?.capital }),
+        poblacion: guardado?.poblacion ?? null,
+        poblacionAnio: guardado?.poblacionAnio ?? null,
+        mapa: { rectangulo: rectanguloMapa(pais), marcador: pais.coordenadas },
+        vecinos: pais.vecinos.map(paisPorCodigo).filter(Boolean).map(v => ({ codigo: v.codigo, codigo2: v.codigo2, nombre: v.nombre }))
+      },
+      contenido: guardado?.contenido ?? null,
+      fuente: guardado?.wiki ?? null
+    });
+  });
+
   api.use((req, res) => res.status(404).json({ error: 'ruta-no-encontrada' }));
   app.use('/api', api);
+
+  // Banderas (imágenes SVG del paquete flag-icons; cambian muy poco, se guardan 30 días en caché)
+  app.use('/banderas', express.static(CARPETA_BANDERAS, { maxAge: '30d', immutable: true }));
 
   // Frontend
   app.use(express.static(CARPETA_PUBLICA));
