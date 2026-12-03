@@ -1,6 +1,8 @@
 // Uso: npm run poblar                    → genera hasta 50 palabras
 //      npm run poblar -- --limite 200    → genera hasta 200
 //      npm run poblar -- --ver           → solo muestra cuántas faltan, sin gastar nada
+//      npm run poblar -- --reintentar    → vuelve a intentar las que se marcaron como "no existe"
+//      npm run poblar -- --limite 1000 --concurrencia 4  → 1000 palabras, 4 a la vez
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { abrirBaseDeDatos } from './db.js';
@@ -17,6 +19,8 @@ const valor = nombre => { const i = args.indexOf(nombre); return i >= 0 ? args[i
 // El límite se valida como número para que nadie pueda inyectar otra cosa
 const limite = Math.min(1000, Math.max(1, parseInt(valor('--limite') ?? process.env.POBLAR_LIMITE ?? '50', 10) || 50));
 const soloVer = args.includes('--ver');
+const reintentar = args.includes('--reintentar');
+const concurrencia = Math.min(6, Math.max(1, parseInt(valor('--concurrencia') ?? process.env.POBLAR_CONCURRENCIA ?? '1', 10) || 1));
 const RAIZ = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const archivo = path.resolve(RAIZ, valor('--archivo') ?? 'data/palabras-comunes.txt');
 
@@ -42,8 +46,14 @@ if (!generar) {
   process.exit(1);
 }
 
+// --reintentar: vuelve a intentar las palabras de la lista que antes se marcaron como "no existe"
+if (reintentar) {
+  const quitadas = await db.borrarNoEncontradas(palabras.map(normalizar));
+  console.log(`🔄 Se volverán a intentar ${quitadas} palabras que antes se marcaron como "no existe"`);
+}
+
 const diccionario = crearDiccionario({ db, generar, maxDiarias: limite });
-const r = await poblar({ db, diccionario, palabras, limite });
+const r = await poblar({ db, diccionario, palabras, limite, concurrencia });
 console.log(`🗄️  Ahora hay ${await db.contar()} palabras en la base de datos.`);
 db.cerrar();
 

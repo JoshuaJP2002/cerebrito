@@ -97,6 +97,25 @@ describe('generador IA', () => {
     assert.equal(JSON.parse(peticion.opciones.body).model, 'claude-haiku-5-5');
   });
 
+  test('si la primera respuesta no es JSON, lo vuelve a pedir', async () => {
+    const cuerpos = [];
+    const respuestas = ['Claro, aquí tienes la definición de jirafa...', JSON.stringify(jirafa)];
+    const fetchFalso = async (url, opciones) => {
+      cuerpos.push(JSON.parse(opciones.body));
+      return new Response(JSON.stringify({ content: [{ type: 'text', text: respuestas.shift() }], stop_reason: 'end_turn' }), { status: 200 });
+    };
+    const generar = crearGeneradorIA({ apiKey: 'x', fetchFn: fetchFalso });
+    assert.equal((await generar('jirafa')).palabra, 'jirafa');
+    assert.equal(cuerpos.length, 2);
+    assert.match(cuerpos[1].messages.at(-1).content, /ÚNICAMENTE con el objeto JSON/);
+  });
+
+  test('si nunca responde JSON, el error explica el motivo', async () => {
+    const fetchFalso = async () => new Response(JSON.stringify({ content: [], stop_reason: 'refusal' }), { status: 200 });
+    const generar = crearGeneradorIA({ apiKey: 'x', fetchFn: fetchFalso });
+    await assert.rejects(generar('jirafa'), /motivo: refusal/);
+  });
+
   test('lanza error si la API responde con error', async () => {
     const generar = crearGeneradorIA({ apiKey: 'x', fetchFn: async () => new Response('sin saldo', { status: 400 }) });
     await assert.rejects(generar('jirafa'), /400/);

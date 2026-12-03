@@ -271,6 +271,20 @@ export async function abrirBaseDeDatos({ url = 'file:cerebrito.db', authToken } 
       });
     },
 
+    /** Quita marcas de "no existe" para poder volver a intentar esas palabras. Devuelve cuántas quitó. */
+    async borrarNoEncontradas(claves) {
+      let total = 0;
+      for (let i = 0; i < claves.length; i += 200) {
+        const grupo = claves.slice(i, i + 200);
+        const r = await db.execute({
+          sql: `DELETE FROM no_encontradas WHERE termino IN (${grupo.map(() => '?').join(', ')})`,
+          args: grupo
+        });
+        total += r.rowsAffected ?? 0;
+      }
+      return total;
+    },
+
     /** Si el término se marcó como inexistente en los últimos 30 días, devuelve { sugerencias }. */
     async noEncontrada(termino) {
       const f = await uno(

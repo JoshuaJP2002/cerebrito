@@ -9,6 +9,8 @@ import { crearDiccionario } from '../server/diccionario.js';
 import { cargarSemilla } from '../server/semilla.js';
 import { leerListaDePalabras, poblar } from '../server/poblador.js';
 import { normalizar } from '../server/utils.js';
+import { ErrorIA } from '../server/ia.js';
+import { ErrorValidacion } from '../server/validacion.js';
 
 const CARPETA_TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'cerebrito-poblar-'));
 let n = 0;
@@ -80,8 +82,40 @@ describe('poblar', () => {
     db.cerrar();
   });
 
+  test('con varios a la vez genera todas sin repetir ninguna', async () => {
+    const { db, diccionario, llamadas } = await preparar(async t => { await new Promise(r => setTimeout(r, 5)); return entrada(t); });
+    const lista = ['volcán', 'jirafa', 'nube', 'lago', 'río', 'isla', 'selva', 'cueva'];
+    const r = await poblar({ db, diccionario, palabras: lista, limite: 10, concurrencia: 3, pausaMs: 0, log: silencio });
+    assert.equal(r.nuevas, 8);
+    assert.deepEqual([...llamadas].sort(), [...lista].sort());
+    db.cerrar();
+  });
+
+  test('borrarNoEncontradas permite reintentar palabras marcadas como inexistentes', async () => {
+    const { db, diccionario, llamadas } = await preparar(t => (t === 'luna llena' && llamadas.length === 1 ? { existe: false } : entrada(t)));
+    await poblar({ db, diccionario, palabras: ['luna llena'], limite: 5, pausaMs: 0, log: silencio });
+    assert.equal(await db.esNoEncontrada('luna llena'), true);
+    assert.equal(await db.borrarNoEncontradas(['luna llena', 'otra']), 1);
+    const r = await poblar({ db, diccionario, palabras: ['luna llena'], limite: 5, pausaMs: 0, log: silencio });
+    assert.equal(r.nuevas, 1);
+    db.cerrar();
+  });
+
+  test('una respuesta mal formada no detiene el llenado', async () => {
+    const { db, diccionario, llamadas } = await preparar(t => {
+      if (['volcán', 'jirafa', 'nube'].includes(t)) throw new ErrorValidacion('La IA no devolvió JSON');
+      return entrada(t);
+    });
+    const r = await poblar({ db, diccionario, palabras: ['volcán', 'jirafa', 'nube', 'lago', 'río'], limite: 10, pausaMs: 0, log: silencio });
+    assert.equal(r.detenido, false);
+    assert.equal(r.nuevas, 2);
+    assert.equal(r.errores, 3);
+    assert.equal(llamadas.length, 5);
+    db.cerrar();
+  });
+
   test('se detiene tras varios errores seguidos (ej. sin saldo)', async () => {
-    const { db, diccionario, llamadas } = await preparar(() => { throw new Error('La API respondió 400: sin saldo'); });
+    const { db, diccionario, llamadas } = await preparar(() => { throw new ErrorIA('La API de Anthropic respondió 400: sin saldo'); });
     const r = await poblar({ db, diccionario, palabras: ['a1', 'volcán', 'jirafa', 'nube', 'lago'], limite: 10, pausaMs: 0, maxErroresSeguidos: 3, log: silencio });
     assert.equal(r.detenido, true);
     assert.equal(llamadas.length, 3);
