@@ -11,6 +11,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600&family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="css/styles.css">
+  <script src="js/tema.js"></script>
 </head>
 <body>
   <a class="skip-link" href="#main">Saltar al contenido</a>
@@ -20,12 +21,15 @@
       <span class="brand-icon" aria-hidden="true">🧠</span>
       <span class="brand-name">Cerebrito</span>
     </a>
+    <div class="topbar-der">
     <nav class="nav" aria-label="Principal">
       <a href="#/" data-nav="inicio">🔎 <span>Buscar</span></a>
       <a href="#/explorar" data-nav="explorar">🧭 <span>Explorar</span></a>
       <a href="#/paises" data-nav="paises">🌎 <span>Países</span></a>
       <a href="#/favoritos" data-nav="favoritos">💖 <span>Favoritos</span></a>
     </nav>
+    <button type="button" id="tema-btn" class="tema-btn" aria-label="Cambiar a modo noche" aria-pressed="false" title="Modo noche">🌙</button>
+    </div>
   </header>
 
   <main id="main">
