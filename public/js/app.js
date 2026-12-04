@@ -123,15 +123,60 @@
     return candidatas.reduce((mejor, v) => (puntuarVoz(v, lang) > puntuarVoz(mejor, lang) ? v : mejor));
   }
 
-  function speak(text, lang = 'es-ES') {
+  // ---------- Botón de audio: el mismo botón inicia y detiene ----------
+  let botonSonando = null;
+  let vigilante = null;
+
+  function marcarBoton(boton, sonando) {
+    if (!boton) return;
+    if (sonando) {
+      boton.dataset.original = boton.innerHTML;
+      boton.dataset.etiqueta = boton.getAttribute('aria-label') || '';
+      boton.innerHTML = boton.classList.contains('icon-btn') ? '⏹️' : '⏹️ Detener';
+      boton.setAttribute('aria-label', 'Detener el audio');
+      boton.classList.add('sonando');
+      boton.setAttribute('aria-pressed', 'true');
+    } else if (boton.dataset.original !== undefined) {
+      boton.innerHTML = boton.dataset.original;
+      if (boton.dataset.etiqueta) boton.setAttribute('aria-label', boton.dataset.etiqueta); else boton.removeAttribute('aria-label');
+      delete boton.dataset.original;
+      delete boton.dataset.etiqueta;
+      boton.classList.remove('sonando');
+      boton.removeAttribute('aria-pressed');
+    }
+  }
+
+  function detenerAudio() {
+    clearInterval(vigilante);
+    if (hayVoz) speechSynthesis.cancel();
+    marcarBoton(botonSonando, false);
+    botonSonando = null;
+  }
+
+  function speak(text, lang = 'es-ES', boton = null) {
     if (!hayVoz) return toast('Tu navegador no puede leer en voz alta 😕');
-    speechSynthesis.cancel();
+    // Tocar el mismo botón mientras suena = detener
+    if (boton && boton === botonSonando) return detenerAudio();
+    detenerAudio();
+
     const u = new SpeechSynthesisUtterance(text);
     // Para español se busca primero un acento latinoamericano
     const voz = mejorVoz(lang.startsWith('es') ? 'es-MX' : lang);
     if (voz) { u.voice = voz; u.lang = voz.lang; } else { u.lang = lang; }
     // Las voces neuronales ya suenan naturales a velocidad normal; las básicas se entienden mejor un poco más lentas
     u.rate = voz && puntuarVoz(voz, lang) >= 15 ? 1 : 0.9;
+
+    const terminar = () => { if (botonSonando === boton) detenerAudio(); };
+    u.onend = terminar;
+    u.onerror = terminar;
+    if (boton) {
+      botonSonando = boton;
+      marcarBoton(boton, true);
+      // Algunos navegadores no avisan cuando termina: se revisa cada medio segundo
+      vigilante = setInterval(() => {
+        if (!speechSynthesis.speaking && !speechSynthesis.pending) terminar();
+      }, 500);
+    }
     speechSynthesis.speak(u);
   }
 
@@ -373,7 +418,8 @@
     const kids = state.level !== 'adults';
     const adults = state.level !== 'kids';
     const synonyms = w.sinonimos && w.sinonimos.length
-      ? `<p class="synonyms"><span>Sinónimos:</span>${w.sinonimos.map(s => `<span class="pill static">${esc(s)}</span>`).join('')}</p>`
+      ? `<p class="synonyms"><span>Sinónimos:</span>${w.sinonimos.map(s =>
+          `<button type="button" class="pill sinonimo" data-forzar="${esc(s)}" title="Ver la definición de «${esc(s)}»">${esc(s)}</button>`).join('')}</p>`
       : '';
     return `
       <article class="word-card">
@@ -738,7 +784,10 @@
     const d = t.dataset;
 
     if (d.forzar !== undefined) {
+      // Los sinónimos ya están bien escritos: se buscan directo, sin el paso de "¿Quizás?"
+      els.input.value = d.forzar;
       location.hash = `#/buscar/${encodeURIComponent(d.forzar)}`;
+      requestAnimationFrame(() => els.result.scrollIntoView({ block: 'start' }));
     } else if (d.word !== undefined) {
       hideSuggestions();
       els.input.value = d.word;
@@ -753,7 +802,7 @@
         setTimeout(() => { t.textContent = original; t.classList.remove('copiado'); }, 1800);
       });
     } else if (d.speak !== undefined) {
-      speak(d.speak, d.lang);
+      speak(d.speak, d.lang, t);
     } else if (d.fav !== undefined) {
       const on = isFav(d.fav);
       if (on) {
@@ -799,7 +848,8 @@
     speechSynthesis.addEventListener('voiceschanged', cargarVoces);
   }
 
-  window.addEventListener('hashchange', route);
+  // Al cambiar de página, el audio se detiene
+  window.addEventListener('hashchange', () => { detenerAudio(); route(); });
 
   // ---------- Módulo de países (public/js/paises.js) ----------
   const paises = window.CerebritoPaises

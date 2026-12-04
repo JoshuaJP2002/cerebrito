@@ -518,3 +518,15 @@ button.pill:hover { background: var(--rosa); }
   .mascota-dialogo .mascota-svg { width: 64px; height: 64px; }
   .burbuja { font-size: .92rem; padding: .65rem .9rem; }
 }
+
+/* Sinónimos que se pueden tocar */
+.pill.sinonimo {
+  background: var(--limon); margin: .15rem .2rem .15rem 0; cursor: pointer;
+  border: 2px solid transparent; transition: background .2s, border-color .2s, transform .15s;
+}
+.pill.sinonimo::after { content: ' →'; opacity: .55; font-weight: 800; }
+.pill.sinonimo:hover { background: var(--rosa); border-color: var(--rosa-fuerte); transform: translateY(-1px); }
+
+/* Botón de audio mientras suena (tocarlo de nuevo lo detiene) */
+.icon-btn.sonando, .mini-btn.sonando { background: var(--rosa); animation: audio-latido 1.2s ease-in-out infinite; }
+@keyframes audio-latido { 0%, 100% { box-shadow: 0 0 0 0 rgba(255, 158, 181, .55); } 50% { box-shadow: 0 0 0 6px rgba(255, 158, 181, 0); } }
