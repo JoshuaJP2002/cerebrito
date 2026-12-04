@@ -860,6 +860,17 @@
   const logo = $('.brand-icon');
   if (logo && window.Mascota) logo.innerHTML = window.Mascota.svg('feliz', { tamano: 40, titulo: 'Cerebrito' });
 
+  // ---------- Footer ----------
+  const footerMascota = $('.footer-mascota');
+  if (footerMascota && window.Mascota) footerMascota.innerHTML = window.Mascota.svg('saludo', { tamano: 64 });
+  const anio = $('#footer-anio');
+  if (anio) anio.textContent = new Date().getFullYear();
+  $('#footer-arriba')?.addEventListener('click', () => {
+    const suave = !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    window.scrollTo({ top: 0, behavior: suave ? 'smooth' : 'auto' });
+    $('#search-input')?.focus({ preventScroll: true });
+  });
+
   (async () => {
     renderLevels();
     renderLangs();
