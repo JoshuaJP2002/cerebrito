@@ -125,6 +125,20 @@ export function crearApp({
     return p ? res.json({ palabra: sinId(p) }) : res.status(404).json({ error: 'vacio' });
   });
 
+  // ---------- Juegos ----------
+  // Palabras al azar para los juegos (?n=cantidad&min=letras&max=letras)
+  api.get('/juegos/palabras', async (req, res) => {
+    const entero = (v, def, lo, hi) => {
+      const x = Number.parseInt(v, 10);
+      return Number.isFinite(x) ? Math.min(hi, Math.max(lo, x)) : def;
+    };
+    const n = entero(req.query.n, 10, 1, 30);
+    const min = entero(req.query.min, 3, 2, 20);
+    const max = Math.max(min, entero(req.query.max, 12, 2, 30));
+    res.set('Cache-Control', 'no-store');
+    res.json({ palabras: await db.paraJuegos({ n, min, max }) });
+  });
+
   // ---------- Países ----------
   // El resumen de la base de datos se guarda 60 s en memoria (la lista se pide seguido y cambia poco)
   let cacheResumen = { hasta: 0, datos: null };

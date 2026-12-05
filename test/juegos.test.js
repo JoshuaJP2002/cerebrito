@@ -1,0 +1,66 @@
+// Pruebas de la lógica de los juegos (public/js/juegos.js) sin navegador.
+import { test, describe } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import vm from 'node:vm';
+
+// Carga juegos.js con un "navegador" mínimo de mentira
+function cargarJuegos() {
+  const ctx = { window: {}, document: { addEventListener() {} }, localStorage: { getItem: () => null, setItem() {} } };
+  vm.runInNewContext(fs.readFileSync(new URL('../public/js/juegos.js', import.meta.url), 'utf8'), ctx);
+  return ctx.window.CerebritoJuegos({ $: () => null, esc: x => x, getJSON: async () => ({}), estado: () => ({}), palabrasLocales: () => [] })._interno;
+}
+const J = cargarJuegos();
+
+describe('juegos', () => {
+  test('hay 20 secciones con nombre y las 5 primeras son gratis', () => {
+    assert.equal(J.SECCIONES.length, 20);
+    assert.equal(J.TOTAL_NIVELES, 60);
+    assert.equal(new Set(J.SECCIONES.map(s => s.nombre)).size, 20);
+    assert.equal(J.SECCIONES.map(s => s.premium).indexOf(true), 5);
+    assert.deepEqual([...J.SECCIONES[19].niveles], [58, 59, 60]);
+  });
+
+  test('la dificultad nunca baja de un nivel al siguiente', () => {
+    for (const id of ['completar', 'ahorcado', 'ordenar']) {
+      for (let n = 2; n <= J.TOTAL_NIVELES; n++) {
+        const a = J.configNivel(id, n - 1), b = J.configNivel(id, n);
+        assert.ok(b.min >= a.min && b.max >= a.max, `${id} nivel ${n}: palabras más cortas que el anterior`);
+        if (id === 'completar') assert.ok(b.ocultas >= a.ocultas, `completar nivel ${n}: menos letras ocultas`);
+        if (id === 'ahorcado') assert.ok(b.vidas <= a.vidas, `ahorcado nivel ${n}: más globos que el anterior`);
+      }
+    }
+    for (let n = 2; n <= J.TOTAL_NIVELES; n++) assert.ok(J.configNivel('banderas', n).opciones >= J.configNivel('banderas', n - 1).opciones);
+    // El primer nivel es fácil y el último difícil
+    assert.equal(J.configNivel('completar', 1).ocultas, 1);
+    assert.equal(J.configNivel('ahorcado', J.TOTAL_NIVELES).vidas, 4);
+    assert.equal(J.configNivel('banderas', J.TOTAL_NIVELES).opciones, 6);
+  });
+
+  test('estrellas: 60 % para pasar, 100 % para tres', () => {
+    assert.equal(J.estrellasPor(5, 5), 3);
+    assert.equal(J.estrellasPor(4, 5), 2);
+    assert.equal(J.estrellasPor(3, 5), 1);
+    assert.equal(J.estrellasPor(2, 5), 0);
+    assert.equal(J.estrellasPor(0, 0), 0);
+  });
+
+  test('niveles de jugador según el XP', () => {
+    assert.equal(J.nivelDe(0).nivel, 1);
+    assert.equal(J.nivelDe(99).nivel, 1);
+    assert.equal(J.nivelDe(100).nivel, 2);
+    assert.equal(J.nivelDe(250).nivel, 3);
+  });
+
+  test('las opciones del quiz no dicen la palabra ni empiezan con el sujeto', () => {
+    const casos = [
+      ['La fruta es la parte de la planta que tiene semillas. Son dulces.', 'fruta', 'Es la parte de la planta que tiene semillas.'],
+      ['Una cosa importante es una cosa que necesitamos cuidar o recordar.', 'importante', 'Es una cosa que necesitamos cuidar o recordar.'],
+      ['Un guía es la persona que dirige a un grupo.', 'líder', 'Es la persona que dirige a un grupo.'],
+      ['Un traje de baño de dos piezas para nadar.', 'bikini', 'Traje de baño de dos piezas para nadar.'],
+      ['Animal que ladra y es amigo de las personas.', 'perro', 'Animal que ladra y es amigo de las personas.']
+    ];
+    for (const [texto, palabra, esperado] of casos) assert.equal(J.definicionCorta(texto, palabra), esperado);
+    assert.ok(!J.definicionCorta('Las mariposas vuelan; una mariposa es un insecto.', 'mariposa').includes('mariposa'));
+  });
+});

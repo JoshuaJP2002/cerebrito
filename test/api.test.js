@@ -251,3 +251,32 @@ describe('migración a otra base de datos', () => {
     b.cerrar();
   });
 });
+
+describe('juegos', () => {
+  test('da palabras aptas para niños, de una sola palabra y sin repetir', async () => {
+    const ctx = await iniciar({ conIA: false });
+    try {
+      await ctx.db.guardar(validarEntrada({ ...jirafa, palabra: 'grosería', apta_ninos: false, simple: '', ejemploSimple: '' }), 'ia');
+      const r = await ctx.get('/juegos/palabras?n=30&min=4&max=8');
+      assert.equal(r.status, 200);
+      const lista = r.body.palabras;
+      assert.ok(lista.length >= 5);
+      for (const p of lista) {
+        assert.ok(!/[\s-]/.test(p.palabra), p.palabra);
+        assert.ok([...p.palabra].length >= 4 && [...p.palabra].length <= 8, p.palabra);
+        assert.ok(p.simple.length > 0);
+        assert.notEqual(p.palabra, 'grosería');
+      }
+      assert.equal(new Set(lista.map(p => p.palabra)).size, lista.length);
+    } finally { ctx.server.close(); ctx.db.cerrar(); }
+  });
+
+  test('limita la cantidad y aguanta parámetros raros', async () => {
+    const ctx = await iniciar({ conIA: false });
+    try {
+      const r = await ctx.get('/juegos/palabras?n=9999&min=abc&max=-5');
+      assert.equal(r.status, 200);
+      assert.ok(r.body.palabras.length <= 30);
+    } finally { ctx.server.close(); ctx.db.cerrar(); }
+  });
+});

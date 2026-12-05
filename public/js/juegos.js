@@ -1,0 +1,926 @@
+/* =========================================================
+   Cerebrito — Juegos de palabras
+   - 5 juegos: ¿Qué significa?, Completa la palabra, El ahorcado,
+     Ordena las letras y ¿De qué país es la bandera?
+   - XP, niveles, racha de días y récords (por ahora se guardan en
+     este dispositivo; cuando haya cuentas se guardarán en el servidor).
+   - Algunos juegos son Premium (ver PLAN y JUEGOS abajo).
+   ========================================================= */
+window.CerebritoJuegos = function crearJuegos({ $, esc, getJSON, estado, palabrasLocales, apiBase = '', confeti = () => {}, toast = () => {}, abrirPalabra = null }) {
+
+  // ---------- Configuración ----------
+  // Cuando existan las cuentas, "premium" vendrá del servidor según el usuario.
+  const PLAN = { premium: false };
+  const RONDAS = 8;          // preguntas por partida (el ahorcado usa 5 palabras)
+  const XP_ACIERTO = 10;
+  const XP_FINAL = 20;       // por terminar una partida
+  const XP_DIARIO = 15;      // primera partida del día
+  const XP_CON_PISTA = 5;    // acierto usando la pista
+
+  const JUEGOS = [
+    { id: 'quiz', emoji: '🧠', nombre: '¿Qué significa?', desc: 'Lee la palabra y elige la definición correcta.', premium: false, color: 'rosa' },
+    { id: 'completar', emoji: '✏️', nombre: 'Completa la palabra', desc: 'Toca las letras que faltan en la palabra.', premium: false, color: 'menta', camino: true },
+    { id: 'ahorcado', emoji: '🎈', nombre: 'El ahorcado', desc: 'Adivina la palabra antes de que se revienten los globos.', premium: false, color: 'cielo', camino: true },
+    { id: 'ordenar', emoji: '🔀', nombre: 'Ordena las letras', desc: 'Las letras se mezclaron. ¡Ponlas en orden!', premium: true, color: 'lila', camino: true },
+    { id: 'banderas', emoji: '🚩', nombre: '¿De qué país es?', desc: 'Mira la bandera y adivina el país.', premium: true, color: 'durazno', camino: true }
+  ];
+
+  // ---------- Camino de niveles (como las secciones de Duolingo) ----------
+  // 20 secciones de aventura, 3 niveles cada una. Cada sección tiene su propio diseño (ver .tema-N en el CSS).
+  // Para pasar un nivel hay que acertar al menos el 60 %.
+  const TEMAS = [
+    { nombre: 'Jardín de las Letras', icono: '🌱', desc: 'Las primeras palabras brotan como flores.', deco: ['🌼', '🦋', '🌷', '🐞'] },
+    { nombre: 'Bosque Encantado', icono: '🌳', desc: 'Entre árboles mágicos se esconden palabras.', deco: ['🍄', '🦉', '🍃', '🦊'] },
+    { nombre: 'Playa del Sol', icono: '🏖️', desc: 'Arena, olas y palabras para descubrir.', deco: ['🐚', '🦀', '🌴', '⛱️'] },
+    { nombre: 'Río Cristalino', icono: '🏞️', desc: 'Sigue la corriente de las palabras.', deco: ['🐟', '🪷', '💧', '🐸'] },
+    { nombre: 'Granja Alegre', icono: '🐄', desc: 'Los animales de la granja te ayudan.', deco: ['🐔', '🌻', '🐷', '🚜'] },
+    { nombre: 'Selva Misteriosa', icono: '🐒', desc: 'Palabras salvajes entre lianas.', deco: ['🦜', '🌺', '🐸', '🌿'] },
+    { nombre: 'Desierto Dorado', icono: '🏜️', desc: 'Cruza las dunas con tu ingenio.', deco: ['🌵', '🐪', '☀️', '🦎'] },
+    { nombre: 'Montaña Nevada', icono: '🏔️', desc: 'Sube a la cima entre copos de nieve.', deco: ['❄️', '⛄', '🐧', '🌨️'] },
+    { nombre: 'Cueva de Cristales', icono: '💎', desc: 'Palabras que brillan en la oscuridad.', deco: ['💎', '🦇', '✨', '🔦'] },
+    { nombre: 'Fondo del Mar', icono: '🐠', desc: 'Bucea hasta las palabras más profundas.', deco: ['🐙', '🫧', '🐚', '🐢'] },
+    { nombre: 'Ciudad de los Libros', icono: '📚', desc: 'Cada edificio guarda una historia.', deco: ['📖', '✏️', '🏛️', '🔖'] },
+    { nombre: 'Pueblo de los Dulces', icono: '🍭', desc: 'Palabras dulces como caramelos.', deco: ['🍬', '🧁', '🍩', '🍪'] },
+    { nombre: 'Castillo Real', icono: '🏰', desc: 'Demuestra que eres de la realeza.', deco: ['👑', '🛡️', '🐉', '⚔️'] },
+    { nombre: 'Isla Pirata', icono: '🏴‍☠️', desc: 'Busca el tesoro escondido.', deco: ['🦜', '⚓', '🗺️', '💰'] },
+    { nombre: 'Volcán de Fuego', icono: '🌋', desc: 'Solo los valientes llegan hasta aquí.', deco: ['🔥', '🪨', '🦖', '💥'] },
+    { nombre: 'Valle de los Dinosaurios', icono: '🦕', desc: 'Palabras gigantes de otra época.', deco: ['🦖', '🌿', '🥚', '🌋'] },
+    { nombre: 'Reino de las Nubes', icono: '☁️', desc: 'Vuela alto entre arcoíris.', deco: ['🎈', '🌈', '🕊️', '🪁'] },
+    { nombre: 'Estación Espacial', icono: '🚀', desc: 'Despega hacia las palabras del espacio.', deco: ['🪐', '🛰️', '⭐', '👩‍🚀'] },
+    { nombre: 'Galaxia Brillante', icono: '🌌', desc: 'Entre estrellas y cometas.', deco: ['🌟', '☄️', '👽', '🌙'] },
+    { nombre: 'Palacio del Saber', icono: '👑', desc: 'La última prueba de un verdadero cerebrito.', deco: ['🏆', '🎓', '✨', '📜'] }
+  ];
+  const TEMAS_OSCUROS = [2, 9, 10, 11, 12, 14, 15, 16, 18, 19];   // banner oscuro con letras blancas
+  const SECCIONES_GRATIS = 5;       // en los juegos gratis, estas primeras secciones no son Premium
+  const NIVELES_POR_SECCION = 3;
+  const SECCIONES = TEMAS.map((t, i) => ({
+    ...t,
+    tema: i + 1,
+    oscuro: TEMAS_OSCUROS.includes(i + 1),
+    niveles: Array.from({ length: NIVELES_POR_SECCION }, (_, k) => i * NIVELES_POR_SECCION + k + 1),
+    premium: i >= SECCIONES_GRATIS
+  }));
+  const TOTAL_NIVELES = SECCIONES.length * NIVELES_POR_SECCION;
+  const RONDAS_NIVEL = 5;
+
+  // Dificultad de cada nivel: va subiendo poco a poco del nivel 1 al último
+  function configNivel(id, nivel) {
+    if (!nivel || nivel < 1 || nivel > TOTAL_NIVELES) return {};
+    const t = (nivel - 1) / (TOTAL_NIVELES - 1);   // 0 = primer nivel, 1 = último
+    if (id === 'completar') {
+      const min = Math.round(4 + t * 6);
+      return { n: RONDAS_NIVEL, min, max: min + 1 + Math.round(t * 2), ocultas: 1 + Math.floor(t * 3.99), teclas: 5 + Math.round(t * 6) };
+    }
+    if (id === 'ahorcado') {
+      const min = Math.round(4 + t * 7);
+      return { n: 3 + Math.floor(t * 2.99), min, max: min + 1 + Math.round(t * 2), vidas: Math.max(4, 6 - Math.floor(t * 3)) };
+    }
+    if (id === 'ordenar') {
+      const min = Math.round(4 + t * 6);
+      return { n: RONDAS_NIVEL, min, max: min + Math.round(t * 2) };
+    }
+    if (id === 'banderas') {
+      return { n: RONDAS_NIVEL, opciones: 3 + Math.round(t * 3), modo: t < 0.1 ? 'lejos' : t < 0.35 ? 'azar' : 'cerca' };
+    }
+    return {};
+  }
+  const seccionDe = n => SECCIONES.find(s => s.niveles.includes(n));
+  const nivelBloqueadoPremium = n => Boolean(seccionDe(n)?.premium) && !PLAN.premium;
+  const estrellasPor = (aciertos, total) => {
+    const r = total ? aciertos / total : 0;
+    return r >= 1 ? 3 : r >= 0.8 ? 2 : r >= 0.6 ? 1 : 0;
+  };
+
+  const TITULOS = [
+    [1, 'Semillita', '🌱'], [3, 'Lector curioso', '📖'], [5, 'Explorador de palabras', '🧭'],
+    [8, 'Sabio junior', '🦉'], [12, 'Maestro de palabras', '🏆'], [16, 'Leyenda Cerebrito', '👑']
+  ];
+
+  // ---------- Utilidades ----------
+  const contenedor = () => $('#juegos');
+  const mezclar = lista => {
+    const a = [...lista];
+    for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+    return a;
+  };
+  const azar = lista => lista[Math.floor(Math.random() * lista.length)];
+  // Letra "base": sin tildes ni diéresis, pero la ñ se queda como ñ
+  const base = c => {
+    const m = String(c).toLowerCase();
+    return m === 'ñ' ? 'ñ' : m.normalize('NFD').replace(/[̀-ͯ]/g, '');
+  };
+  const baseTexto = t => [...String(t)].map(base).join('');
+  const letras = p => [...p.toLowerCase()];
+  const mascota = (estadoM, tam = 72) => (window.Mascota ? window.Mascota.svg(estadoM, { tamano: tam }) : '🧠');
+
+  // Tapa la palabra (y su familia) dentro de la pista, para no regalar la respuesta
+  // ¿"t" es la misma palabra o de su familia? (perro → perros, perrito; pero no "personas")
+  function esFamilia(t, palabra) {
+    const w = baseTexto(palabra), b = baseTexto(t);
+    if ([...w].length <= 5) return b === w || b === `${w}s` || b === `${w}es`;
+    return b.startsWith(w.slice(0, [...w].length - 2));
+  }
+  function taparPalabra(texto, palabra) {
+    return String(texto).replace(/\p{L}+/gu, t => (esFamilia(t, palabra) ? '＿＿＿' : t));
+  }
+
+  /**
+   * Definición corta y sin sujeto, para opciones y pistas:
+   * - solo la primera oración
+   * - quita el inicio tipo "La fruta es…", "Un perro es…", "Fruta: …"
+   * - tapa la palabra (y su familia) si aparece en otra parte
+   */
+  function definicionCorta(texto, palabra) {
+    let t = String(texto).trim().split(/(?<=[.!?])\s+/)[0];
+    // Sujeto al principio (hasta 4 palabras): "Una cosa importante es…", "Un guía es…", "Fruta: …"
+    const NO = '(?!(?:que|cuando|si|porque|donde|y|o)\\b)';
+    const sujeto = t.match(new RegExp(
+      `^\\s*((?:(?:el|la|los|las|lo|un|una|unos|unas)\\s+)?(?:${NO}\\p{L}+\\s+){0,3}?${NO}\\p{L}+)` +
+      `\\s*(?::|,?\\s+(es|son|era|eran|significa|quiere decir|se refiere a)\\b)\\s*`, 'iu'));
+    let quitado = false;
+    if (sujeto) {
+      const frase = sujeto[1];
+      const conArticulo = /^(?:el|la|los|las|lo|un|una|unos|unas)\s/i.test(frase);
+      const tieneLaPalabra = frase.split(/\s+/).some(w => esFamilia(w, palabra));
+      if (conArticulo || tieneLaPalabra) {
+        const verbo = (sujeto[2] || '').toLowerCase();
+        const resto = t.slice(sujeto[0].length);
+        // "… es una cosa que…" → "Es una cosa que…"
+        t = ['es', 'son', 'era', 'eran'].includes(verbo) ? `${verbo} ${resto}` : resto;
+        quitado = true;
+      }
+    }
+    // Sin artículo suelto al principio: "Un traje de baño…" → "Traje de baño…"
+    if (!quitado) t = t.replace(/^\s*(?:el|la|los|las|un|una|unos|unas)\s+(?!que\b)/iu, '');
+    t = taparPalabra(t, palabra).trim();
+    if (!t) return taparPalabra(texto, palabra);
+    t = t.charAt(0).toUpperCase() + t.slice(1);
+    return /[.!?…]$/.test(t) ? t : `${t}.`;
+  }
+
+  // ---------- Progreso: XP, nivel, racha ----------
+  const CLAVE = 'cerebrito:progreso';
+  const hoy = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const ayer = () => { const d = new Date(); d.setDate(d.getDate() - 1); return hoy(d); };
+
+  function leerProgreso() {
+    const vacio = { xp: 0, partidas: 0, aciertos: 0, racha: { dias: 0, ultimo: '' }, records: {} };
+    try { return { ...vacio, ...JSON.parse(localStorage.getItem(CLAVE)) }; } catch { return vacio; }
+  }
+  function guardarProgreso(p) {
+    try { localStorage.setItem(CLAVE, JSON.stringify(p)); } catch { /* sin almacenamiento */ }
+  }
+
+  const xpPara = n => 100 + (n - 1) * 50;   // XP para pasar del nivel n al n+1
+  function nivelDe(xp) {
+    let n = 1, resto = xp;
+    while (resto >= xpPara(n)) { resto -= xpPara(n); n++; }
+    const [, titulo, icono] = [...TITULOS].reverse().find(([desde]) => n >= desde);
+    return { nivel: n, actual: resto, meta: xpPara(n), titulo, icono };
+  }
+  const rachaVisible = p => (p.racha.ultimo === hoy() || p.racha.ultimo === ayer() ? p.racha.dias : 0);
+
+  /** Suma lo ganado en una partida. Devuelve el detalle para la pantalla final. */
+  function registrarPartida(juego, { xp, aciertos, total }) {
+    const p = leerProgreso();
+    const antes = nivelDe(p.xp);
+    let bonoDiario = 0;
+    if (p.racha.ultimo !== hoy()) {
+      p.racha.dias = p.racha.ultimo === ayer() ? p.racha.dias + 1 : 1;
+      p.racha.ultimo = hoy();
+      bonoDiario = XP_DIARIO;
+    }
+    const ganado = xp + XP_FINAL + bonoDiario;
+    p.xp += ganado;
+    p.partidas++;
+    p.aciertos += aciertos;
+    const record = (p.records[juego] || 0) < aciertos;
+    if (record) p.records[juego] = aciertos;
+    guardarProgreso(p);
+    const despues = nivelDe(p.xp);
+    return { ganado, xpJuego: xp, bonoDiario, record, subioNivel: despues.nivel > antes.nivel, nivel: despues, racha: p.racha.dias, aciertos, total };
+  }
+
+  // ---------- De dónde salen las palabras ----------
+  async function pedirPalabras(n, { min = 3, max = 12 } = {}) {
+    if (estado().modo === 'servidor') {
+      try {
+        const r = await getJSON(`/api/juegos/palabras?n=${n}&min=${min}&max=${max}`);
+        if (r.ok && r.body.palabras.length >= Math.min(n, 4)) return r.body.palabras;
+      } catch { /* usa las locales */ }
+    }
+    return mezclar(palabrasLocales().filter(w => w.aptaNinos !== false && w.simple &&
+      !/[\s-]/.test(w.palabra) && [...w.palabra].length >= min && [...w.palabra].length <= max)).slice(0, n);
+  }
+
+  let cachePaises = null;
+  async function pedirPaises() {
+    if (cachePaises) return cachePaises;
+    if (estado().modo !== 'servidor') return [];
+    try {
+      const r = await getJSON('/api/paises');
+      if (r.ok) cachePaises = r.body.paises;
+    } catch { /* sin conexión */ }
+    return cachePaises || [];
+  }
+
+  // ---------- Armar las rondas de cada juego ----------
+  async function rondasQuiz() {
+    // Se piden más palabras de las necesarias para quedarse con las de definición más corta
+    const todas = await pedirPalabras(30, { min: 3, max: 14 });
+    const ps = todas
+      .map(p => ({ ...p, corta: definicionCorta(p.simple, p.palabra) }))
+      .sort((a, b) => (a.corta.length > 110) - (b.corta.length > 110))
+      .slice(0, RONDAS + 12);
+    const preguntas = mezclar(ps.slice(0, Math.min(RONDAS, ps.length - 3)));
+    return preguntas.map(p => {
+      const otras = mezclar(ps.filter(o => o.palabra !== p.palabra && o.corta !== p.corta)).slice(0, 3);
+      return { palabra: p, opciones: mezclar([p, ...otras]).map(o => ({ texto: o.corta, ok: o === p })) };
+    });
+  }
+
+  // Si no hay suficientes palabras del largo pedido, completa con otras
+  async function palabrasPara(n, min, max) {
+    let ps = await pedirPalabras(n, { min, max });
+    if (ps.length < n) {
+      const extra = await pedirPalabras(n * 2, { min: 3, max: 14 });
+      ps = [...ps, ...extra.filter(e => !ps.some(x => x.palabra === e.palabra))].slice(0, n);
+    }
+    return ps;
+  }
+
+  async function rondasCompletar({ n = RONDAS, min = 4, max = 9, ocultas: fijas = null, teclas: totalTeclas = 6 } = {}) {
+    const ps = await palabrasPara(n, min, max);
+    return ps.map(p => {
+      const ls = letras(p.palabra);
+      const posibles = ls.map((l, i) => i).filter(i => i > 0 && /[a-zñ]/.test(ls[i]));
+      const cuantas = Math.min(posibles.length, fijas ?? (ls.length <= 5 ? 1 : ls.length <= 7 ? 2 : 3));
+      const ocultas = mezclar(posibles).slice(0, cuantas).sort((a, b) => a - b);
+      const señuelos = mezclar([...'aeiourslnmtcdpbgf'].filter(l => !ocultas.some(i => ls[i] === l))).slice(0, Math.max(2, totalTeclas - cuantas));
+      const teclas = mezclar([...ocultas.map(i => ls[i]), ...señuelos]).map((l, id) => ({ id, l, usada: false }));
+      return { palabra: p, ls, ocultas, llenas: 0, errores: 0, teclas };
+    });
+  }
+
+  async function rondasAhorcado({ n = 5, min = 4, max = 10, vidas = 6 } = {}) {
+    const ps = await palabrasPara(n, min, max);
+    return ps.map(p => ({ palabra: p, ls: letras(p.palabra), probadas: [], vidas, vidasMax: vidas }));
+  }
+
+  async function rondasOrdenar({ n = RONDAS, min = 4, max = 9 } = {}) {
+    const ps = await palabrasPara(n, min, max);
+    return ps.map(p => {
+      const ls = letras(p.palabra);
+      let fichas = mezclar(ls.map((l, id) => ({ id, l })));
+      for (let k = 0; k < 5 && fichas.map(f => f.l).join('') === ls.join(''); k++) fichas = mezclar(fichas);
+      return { palabra: p, ls, fichas, elegidas: [], errores: 0 };
+    });
+  }
+
+  async function rondasBanderas({ n = RONDAS, opciones = 4, modo = 'cerca' } = {}) {
+    const todos = await pedirPaises();
+    if (todos.length < 6) return [];
+    return mezclar(todos).slice(0, n).map(p => {
+      const resto = todos.filter(o => o.codigo !== p.codigo);
+      const cerca = resto.filter(o => o.continente === p.continente);
+      const lejos = resto.filter(o => o.continente !== p.continente);
+      const fuente = modo === 'cerca' ? cerca : modo === 'lejos' ? lejos : resto;
+      const otros = mezclar(fuente.length >= opciones - 1 ? fuente : resto).slice(0, opciones - 1);
+      return { pais: p, opciones: mezclar([p, ...otros]).map(o => ({ texto: o.nombre, ok: o === p })) };
+    });
+  }
+
+  const ARMAR = { quiz: rondasQuiz, completar: rondasCompletar, ahorcado: rondasAhorcado, ordenar: rondasOrdenar, banderas: rondasBanderas };
+
+  // ---------- Estado de la partida ----------
+  let partida = null;
+  const juegoActual = () => JUEGOS.find(j => j.id === partida?.juego);
+  const ronda = () => partida.rondas[partida.i];
+
+  // Las barras se llenan con JavaScript (la seguridad del sitio bloquea style="" en el HTML)
+  function llenarBarras() {
+    contenedor().querySelectorAll('.jg-barra span[data-pct]').forEach(b => {
+      requestAnimationFrame(() => { b.style.width = `${b.dataset.pct}%`; });
+    });
+  }
+
+  // ---------- Pantalla principal de juegos ----------
+  function tarjetaNivel() {
+    const p = leerProgreso();
+    const n = nivelDe(p.xp);
+    const pct = Math.round((n.actual / n.meta) * 100);
+    return `
+      <section class="jg-nivel" aria-label="Tu progreso">
+        <div class="jg-nivel-icono" aria-hidden="true">${n.icono}</div>
+        <div class="jg-nivel-info">
+          <p class="jg-nivel-titulo">${esc(n.titulo)} · Jugador nivel ${n.nivel}</p>
+          <div class="jg-barra" role="progressbar" aria-label="Experiencia para el siguiente nivel"
+               aria-valuemin="0" aria-valuemax="${n.meta}" aria-valuenow="${n.actual}">
+            <span data-pct="${pct}"></span>
+          </div>
+          <p class="jg-nivel-xp">${n.actual} / ${n.meta} XP para ser jugador nivel ${n.nivel + 1}</p>
+        </div>
+        <ul class="jg-stats">
+          <li><strong>🔥 ${rachaVisible(p)}</strong><span>${rachaVisible(p) === 1 ? 'día seguido' : 'días seguidos'}</span></li>
+          <li><strong>⭐ ${p.xp}</strong><span>XP total</span></li>
+          <li><strong>🎮 ${p.partidas}</strong><span>partidas</span></li>
+        </ul>
+      </section>`;
+  }
+
+  function mostrarInicio() {
+    partida = null;
+    document.title = 'Juegos · Cerebrito';
+    const p = leerProgreso();
+    contenedor().innerHTML = `
+      <div class="panel-head">
+        <h1>🎮 Juegos de palabras</h1>
+        <p class="hero-sub">Juega, aprende palabras nuevas y gana XP para subir de nivel.</p>
+      </div>
+      ${tarjetaNivel()}
+      <div class="jg-lista">
+        ${JUEGOS.map(j => {
+          const bloqueado = j.premium && !PLAN.premium;
+          const record = p.records[j.id];
+          const c = j.camino ? caminoDe(p, j.id) : null;
+          const estrellas = c ? Object.values(c.estrellas).reduce((a, b) => a + b, 0) : 0;
+          return `
+          <button type="button" class="jg-tarjeta jg-${j.color}${bloqueado ? ' bloqueado' : ''}" ${j.camino ? `data-camino="${j.id}"` : `data-juego="${j.id}"`}>
+            <span class="jg-tarjeta-emoji" aria-hidden="true">${j.emoji}</span>
+            <span class="jg-tarjeta-texto">
+              <span class="jg-etiqueta ${j.premium ? 'premium' : 'gratis'}">${j.premium ? (bloqueado ? '🔒 Premium' : '⭐ Premium') : 'Gratis'}</span>
+              <strong>${esc(j.nombre)}</strong>
+              <span>${esc(j.desc)}</span>
+              ${c ? `<small>🗺️ Nivel ${Math.min(c.desbloqueado, TOTAL_NIVELES)} de ${TOTAL_NIVELES} · ⭐ ${estrellas} / ${TOTAL_NIVELES * 3}</small>`
+                : record ? `<small>🏅 Récord: ${record} ${record === 1 ? 'acierto' : 'aciertos'}</small>` : ''}
+            </span>
+          </button>`;
+        }).join('')}
+      </div>`;
+    llenarBarras();
+  }
+
+  // ---------- Camino de niveles ----------
+  function caminoDe(p, id) {
+    const c = p.caminos?.[id] || {};
+    return { desbloqueado: c.desbloqueado || 1, estrellas: c.estrellas || {} };
+  }
+  function guardarCamino(id, nivel, estrellas) {
+    const p = leerProgreso();
+    const c = caminoDe(p, id);
+    const antes = c.estrellas[nivel] || 0;
+    if (estrellas > antes) c.estrellas[nivel] = estrellas;
+    let nuevo = false;
+    if (estrellas > 0 && nivel === c.desbloqueado && nivel < TOTAL_NIVELES) { c.desbloqueado = nivel + 1; nuevo = true; }
+    if (estrellas > 0 && nivel === TOTAL_NIVELES && c.desbloqueado === TOTAL_NIVELES) c.desbloqueado = TOTAL_NIVELES + 1;
+    p.caminos = { ...(p.caminos || {}), [id]: c };
+    guardarProgreso(p);
+    return { nuevo, mejor: estrellas > antes };
+  }
+  const estrellasHTML = (n, clase = '') =>
+    `<span class="jg-estrellas ${clase}" aria-label="${n} de 3 estrellas">${[1, 2, 3].map(k => `<span class="${k <= n ? 'llena' : ''}">★</span>`).join('')}</span>`;
+
+  const arriba = () => window.scrollTo({ top: 0 });
+  // Forma de serpiente del camino: desplazamiento horizontal de cada nivel (en px de escritorio)
+  const SERPIENTE = [0, 55, 75, 55, 0, -55, -75, -55];
+  const desplazamiento = n => SERPIENTE[(n - 1) % SERPIENTE.length];
+  const FILA = 120;  // alto de cada nivel en el camino (igual que en el CSS)
+
+  // Dibuja el sendero curvo de una sección (SVG). "recorridos" = cuántos niveles (desde abajo) ya se alcanzaron.
+  function sendero(niveles, recorridos, clase, completa = false) {
+    const alto = niveles.length * FILA;
+    // De arriba hacia abajo: el nivel más alto va primero
+    const puntos = [...niveles].reverse().map((n, k) => ({ x: 150 + desplazamiento(n), y: k * FILA + 48 }));
+    const trazo = pts => {
+      if (!pts.length) return '';
+      let d = `M ${pts[0].x} ${pts[0].y}`;
+      for (let k = 1; k < pts.length; k++) {
+        const a = pts[k - 1], b = pts[k];
+        d += ` C ${a.x} ${a.y + FILA / 2}, ${b.x} ${b.y - FILA / 2}, ${b.x} ${b.y}`;
+      }
+      return d;
+    };
+    // Se extiende hasta el borde de abajo (y arriba) para unirse con la sección vecina
+    const completos = [{ x: puntos[0].x, y: 0 }, ...puntos, { x: puntos[puntos.length - 1].x, y: alto }];
+    const hechos = recorridos > 0 ? completos.slice(completos.length - 1 - recorridos - (completa ? 1 : 0)) : [];
+    return `
+      <svg class="jg-sendero" viewBox="0 0 300 ${alto}" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+        <path class="jg-sendero-base" d="${trazo(completos)}" vector-effect="non-scaling-stroke"></path>
+        ${hechos.length > 1 ? `<path class="jg-sendero-hecho${clase ? ` ${clase}` : ''}" d="${trazo(hechos)}" vector-effect="non-scaling-stroke"></path>` : ''}
+      </svg>`;
+  }
+
+  function mostrarCamino(id) {
+    partida = null;
+    const j = JUEGOS.find(x => x.id === id);
+    if (!j) return mostrarInicio();
+    if (j.premium && !PLAN.premium) return mostrarPremium(j);
+    document.title = `${j.nombre} · Juegos · Cerebrito`;
+    const c = caminoDe(leerProgreso(), id);
+    const total = Object.values(c.estrellas).reduce((a, b) => a + b, 0);
+    const todoHecho = c.desbloqueado > TOTAL_NIVELES;
+    const frases = ['¡Tú puedes!', '¡Vamos, campeón!', '¡A por ello!', '¡Sigamos!'];
+
+    const acompanante = n => {
+      const premium = nivelBloqueadoPremium(n);
+      const texto = premium ? '¡Lo que sigue es Premium!' : n === 1 ? '¡Empecemos la aventura!' : `¡Vamos al nivel ${n}! ${azar(frases)}`;
+      const lado = desplazamiento(n) > 0 ? 'izq' : 'der';
+      return `
+        <div class="jg-acompanante lado-${lado}" aria-hidden="true">
+          <span class="jg-acompanante-dialogo">${esc(texto)}</span>
+          ${mascota('saludo', 72)}
+        </div>`;
+    };
+
+    const tramo = (s, si) => {
+      const premium = s.premium && !PLAN.premium;
+      const hechos = s.niveles.filter(n => (c.estrellas[n] || 0) > 0 || n < c.desbloqueado).length;
+      const estrellas = s.niveles.reduce((a, n) => a + (c.estrellas[n] || 0), 0);
+      const recorridos = s.niveles.filter(n => n <= c.desbloqueado).length;
+      return `
+        <section class="jg-tramo tema-${s.tema}${s.oscuro ? ' tema-oscuro' : ''}${premium ? ' premium' : ''}" aria-label="Sección ${si + 1}: ${esc(s.nombre)}">
+          <div class="jg-decos" aria-hidden="true">${s.deco.map((d, k) => `<span class="jg-deco d${k}">${d}</span>`).join('')}</div>
+          <div class="jg-ruta">
+            ${sendero(s.niveles, premium ? 0 : recorridos, '', !premium && s.niveles.every(n => n < c.desbloqueado))}
+            <ol class="jg-nodos" reversed>
+              ${[...s.niveles].reverse().map(n => {
+                const est = c.estrellas[n] || 0;
+                const estado = premium ? 'bloqueado premium' : (est > 0 || n < c.desbloqueado) ? 'hecho' : n === c.desbloqueado ? 'actual' : 'bloqueado';
+                const etiqueta = estado.startsWith('bloqueado') ? `Nivel ${n}, bloqueado` : `Nivel ${n}${estado === 'actual' ? ', siguiente' : ''}, ${est} de 3 estrellas`;
+                return `
+                <li class="jg-nodo-fila off${(n - 1) % SERPIENTE.length}">
+                  ${n === c.desbloqueado && !todoHecho ? acompanante(n) : ''}
+                  <button type="button" class="jg-nodo ${estado}" data-jugar="${id}" data-nivel="${n}" aria-label="${etiqueta}">
+                    <span class="jg-nodo-num" aria-hidden="true">${estado.startsWith('bloqueado') ? '🔒' : n}</span>
+                    ${estado === 'hecho' ? '<span class="jg-nodo-check" aria-hidden="true">✓</span>' : ''}
+                  </button>
+                  ${estado === 'actual' ? '<span class="jg-nodo-empezar" aria-hidden="true">EMPEZAR</span>' : estrellasHTML(est)}
+                </li>`;
+              }).join('')}
+            </ol>
+          </div>
+          <div class="jg-banner">
+            <span class="jg-banner-icono" aria-hidden="true">${s.icono}</span>
+            <div class="jg-banner-texto">
+              <p class="jg-seccion-num">Sección ${si + 1}</p>
+              <h2>${esc(s.nombre)}</h2>
+              <p class="jg-seccion-desc">${esc(s.desc)}</p>
+            </div>
+            <div class="jg-banner-avance">
+              ${premium ? '<span class="jg-etiqueta premium">🔒 Premium</span>'
+                : `<strong>${hechos}/${s.niveles.length}</strong><span>niveles</span><span class="jg-banner-estrellas">⭐ ${estrellas}/${s.niveles.length * 3}</span>`}
+            </div>
+          </div>
+        </section>`;
+    };
+
+    contenedor().innerHTML = `
+      <div class="jg-camino-cabecera">
+        <button type="button" class="volver" data-accion="volver">← Juegos</button>
+        <h1>${j.emoji} ${esc(j.nombre)}</h1>
+        <p class="jg-cabecera-xp" aria-label="${total} de ${TOTAL_NIVELES * 3} estrellas">⭐ ${total} / ${TOTAL_NIVELES * 3}</p>
+      </div>
+      <div class="jg-mapa">
+        <div class="jg-meta${todoHecho ? ' lograda' : ''}">
+          ${todoHecho ? `<div class="jg-meta-mascota" aria-hidden="true">${mascota('celebrando', 80)}</div>` : ''}
+          <span class="jg-meta-icono" aria-hidden="true">🏆</span>
+          <p><strong>Meta</strong>${todoHecho ? '¡Completaste todo el camino!' : `Completa los ${TOTAL_NIVELES} niveles`}</p>
+        </div>
+        ${SECCIONES.map((s, si) => tramo(s, si)).reverse().join('')}
+        <p class="jg-inicio">🚩 Aquí empieza tu aventura</p>
+      </div>`;
+
+    // Ir directo al nivel donde va la persona
+    const destino = contenedor().querySelector('.jg-nodo.actual, .jg-acompanante') || contenedor().querySelector(todoHecho ? '.jg-meta' : '.jg-inicio');
+    requestAnimationFrame(() => destino?.scrollIntoView({ block: 'center' }));
+  }
+
+  function tocarNivel(id, n) {
+    const c = caminoDe(leerProgreso(), id);
+    if (nivelBloqueadoPremium(n)) return mostrarPremium(JUEGOS.find(x => x.id === id), { seccion: seccionDe(n) });
+    if (n > c.desbloqueado) return toast('🔒 Completa el nivel anterior para desbloquear este.');
+    empezar(id, n);
+  }
+
+  function mostrarPremium(j, { seccion = null } = {}) {
+    contenedor().innerHTML = `
+      <div class="jg-panel jg-centro">
+        <div class="mascota-dialogo">${mascota('pensando', 96)}</div>
+        <span class="jg-etiqueta premium">🔒 Premium</span>
+        <h2>${j.emoji} ${esc(j.nombre)}${seccion ? ` · ${esc(seccion.nombre)}` : ''}</h2>
+        <p>${seccion ? `La sección <strong>${esc(seccion.nombre)}</strong>` : 'Este juego'} es parte de <strong>Cerebrito Premium</strong>, que muy pronto estará disponible.</p>
+        <p class="muted">¿Eres niño o niña? Pídele ayuda a un adulto para desbloquearlo.</p>
+        ${seccion ? `<button type="button" class="btn-primary" data-camino="${j.id}">🗺️ Volver al camino</button>`
+          : '<button type="button" class="btn-primary" data-accion="volver">← Volver a los juegos</button>'}
+      </div>`;
+  }
+
+  // ---------- Empezar una partida ----------
+  async function empezar(id, nivel = null) {
+    const j = JUEGOS.find(x => x.id === id);
+    if (!j) return mostrarInicio();
+    if (j.premium && !PLAN.premium) return mostrarPremium(j);
+    if (nivel && nivelBloqueadoPremium(nivel)) return mostrarPremium(j, { seccion: seccionDe(nivel) });
+    contenedor().innerHTML = `<div class="loading" role="status"><div class="mascota-dialogo">${mascota('pensando', 96)}</div>Preparando el juego<span class="dots"></span></div>`;
+    const rondas = await ARMAR[id](nivel ? configNivel(id, nivel) : {});
+    if (!rondas.length) {
+      contenedor().innerHTML = `
+        <div class="jg-panel jg-centro">
+          <div class="mascota-dialogo">${mascota('triste', 96)}</div>
+          <h2>No pudimos preparar este juego</h2>
+          <p class="muted">${id === 'banderas' ? 'Este juego necesita conexión con el servidor.' : 'Aún no hay suficientes palabras. ¡Prueba más tarde!'}</p>
+          <button type="button" class="btn-primary" data-accion="volver">← Volver a los juegos</button>
+        </div>`;
+      return;
+    }
+    partida = { juego: id, nivel, rondas, i: 0, aciertos: 0, xp: 0, combo: 0, respondida: false };
+    pintar();
+    arriba();
+  }
+
+  // ---------- Dibujar la ronda ----------
+  function cabecera() {
+    const j = juegoActual();
+    const total = partida.rondas.length;
+    return `
+      <div class="jg-cabecera">
+        ${partida.nivel ? `<button type="button" class="volver" data-camino="${j.id}">← Camino</button>`
+          : '<button type="button" class="volver" data-accion="volver">← Juegos</button>'}
+        <p class="jg-cabecera-titulo">${j.emoji} ${esc(j.nombre)}${partida.nivel ? ` · Nivel ${partida.nivel}` : ''}</p>
+        <p class="jg-cabecera-xp" aria-label="XP ganado en esta partida">⭐ ${partida.xp} XP</p>
+      </div>
+      <div class="jg-progreso" aria-label="Pregunta ${partida.i + 1} de ${total}">
+        ${partida.rondas.map((r, k) => `<span class="${k < partida.i ? 'hecha' : k === partida.i ? 'actual' : ''}${r.resultado === false ? ' fallada' : ''}"></span>`).join('')}
+      </div>`;
+  }
+
+  const pista = r => `<p class="jg-pista">📖 ${esc(definicionCorta(r.palabra.simple, r.palabra.palabra))}</p>`;
+
+  function cuerpo() {
+    const r = ronda();
+    switch (partida.juego) {
+      case 'quiz': return `
+        <p class="jg-pregunta">¿Qué significa…</p>
+        <p class="jg-palabra"><span aria-hidden="true">${esc(r.palabra.emoji)}</span> ${esc(r.palabra.palabra)}?</p>
+        <div class="jg-opciones">
+          ${r.opciones.map((o, k) => `<button type="button" class="jg-opcion${partida.respondida ? (o.ok ? ' correcta' : r.elegida === k ? ' incorrecta' : '') : o.quitada ? ' quitada' : ''}"
+              data-opcion="${k}" ${partida.respondida || o.quitada ? 'disabled' : ''}>${esc(o.texto)}</button>`).join('')}
+        </div>`;
+
+      case 'banderas': return `
+        <p class="jg-pregunta">¿De qué país es esta bandera?</p>
+        <img class="jg-bandera" src="${apiBase}/banderas/${esc(r.pais.codigo2)}.svg" alt="Bandera para adivinar" width="240" height="180">
+        <div class="jg-opciones dos">
+          ${r.opciones.map((o, k) => `<button type="button" class="jg-opcion${partida.respondida ? (o.ok ? ' correcta' : r.elegida === k ? ' incorrecta' : '') : o.quitada ? ' quitada' : ''}"
+              data-opcion="${k}" ${partida.respondida || o.quitada ? 'disabled' : ''}>${esc(o.texto)}</button>`).join('')}
+        </div>`;
+
+      case 'completar': {
+        const huecos = r.ls.map((l, i) => {
+          const k = r.ocultas.indexOf(i);
+          if (k === -1) return `<span class="jg-letra">${esc(l)}</span>`;
+          const llena = k < r.llenas || partida.respondida;
+          return `<span class="jg-letra hueco${llena ? ' llena' : ''}${k === r.llenas && !partida.respondida ? ' siguiente' : ''}">${llena ? esc(l) : ''}</span>`;
+        }).join('');
+        return `
+          <p class="jg-pregunta">Completa la palabra <span aria-hidden="true">${esc(r.palabra.emoji)}</span></p>
+          ${pista(r)}
+          <p class="jg-palabra-letras" aria-label="Palabra con ${r.ocultas.length - r.llenas} letras por completar">${huecos}</p>
+          <div class="jg-teclado">
+            ${r.teclas.map(t => `<button type="button" class="jg-tecla" data-tecla="${t.id}" ${t.usada || partida.respondida ? 'disabled' : ''}>${esc(t.l)}</button>`).join('')}
+          </div>`;
+      }
+
+      case 'ahorcado': {
+        const huecos = r.ls.map(l => {
+          const vista = partida.respondida || !/\p{L}/u.test(l) || r.probadas.includes(base(l));
+          return `<span class="jg-letra hueco${vista ? ' llena' : ''}">${vista ? esc(l) : ''}</span>`;
+        }).join('');
+        const max = r.vidasMax || 6;
+        const desde = Math.floor((6 - max) / 2);
+        const globos = Array.from({ length: max }, (_, k) =>
+          `<span class="jg-globo g${desde + k}${k >= r.vidas ? ' reventado' : ''}" aria-hidden="true"></span>`).join('');
+        return `
+          <div class="jg-globos" role="img" aria-label="Quedan ${r.vidas} de ${max} globos">
+            ${globos}
+            <div class="jg-globos-mascota">${mascota(r.vidas <= 2 ? 'confundido' : 'feliz', 70)}</div>
+          </div>
+          ${pista(r)}
+          <p class="jg-palabra-letras">${huecos}</p>
+          <div class="jg-teclado abc">
+            ${[...'abcdefghijklmnñopqrstuvwxyz'].map(l => {
+              const usada = r.probadas.includes(l);
+              const acierto = usada && r.ls.some(x => base(x) === l);
+              return `<button type="button" class="jg-tecla${usada ? (acierto ? ' bien' : ' mal') : ''}" data-letra="${l}" ${usada || partida.respondida ? 'disabled' : ''}>${l}</button>`;
+            }).join('')}
+          </div>`;
+      }
+
+      case 'ordenar': {
+        const usadas = new Set(r.elegidas);
+        const respuesta = partida.respondida
+          ? r.ls.map(l => `<span class="jg-letra hueco llena">${esc(l)}</span>`).join('')
+          : r.ls.map((_, k) => {
+            const id = r.elegidas[k];
+            const f = r.fichas.find(x => x.id === id);
+            return f ? `<button type="button" class="jg-letra hueco llena" data-quitar="${k}" aria-label="Quitar ${esc(f.l)}">${esc(f.l)}</button>`
+              : `<span class="jg-letra hueco${k === r.elegidas.length ? ' siguiente' : ''}"></span>`;
+          }).join('');
+        return `
+          <p class="jg-pregunta">Ordena las letras <span aria-hidden="true">${esc(r.palabra.emoji)}</span></p>
+          ${pista(r)}
+          <p class="jg-palabra-letras">${respuesta}</p>
+          <div class="jg-teclado">
+            ${r.fichas.map(f => `<button type="button" class="jg-tecla" data-ficha="${f.id}" ${usadas.has(f.id) || partida.respondida ? 'disabled' : ''}>${esc(f.l)}</button>`).join('')}
+          </div>
+          ${partida.respondida ? '' : '<button type="button" class="btn-link" data-accion="borrar">↺ Empezar de nuevo esta palabra</button>'}`;
+      }
+    }
+    return '';
+  }
+
+  // Botones de ayuda: 1 pista gratis por pregunta; ver la respuesta es Premium
+  function ayudas() {
+    if (partida.respondida) return '';
+    const r = ronda();
+    return `
+      <div class="jg-ayudas">
+        ${r.pista ? `<p class="jg-ayuda-texto" role="status">💡 ${esc(r.pista)}</p>` : ''}
+        <div class="jg-ayudas-botones">
+          <button type="button" class="jg-ayuda" data-accion="pista" ${r.pistaUsada ? 'disabled' : ''}>
+            💡 ${r.pistaUsada ? 'Pista usada' : 'Pista'}
+          </button>
+          <button type="button" class="jg-ayuda${PLAN.premium ? '' : ' bloqueada'}" data-accion="respuesta">
+            👀 Ver respuesta${PLAN.premium ? '' : ' <span class="jg-etiqueta premium">🔒 Premium</span>'}
+          </button>
+        </div>
+      </div>`;
+  }
+
+  function retro() {
+    const r = ronda();
+    if (!partida.respondida) return '<div class="jg-retro" role="status" aria-live="polite"></div>';
+    const ultima = partida.i === partida.rondas.length - 1;
+    const bien = r.resultado;
+    const frasesBien = ['¡Muy bien!', '¡Excelente!', '¡Eso es!', '¡Genial!', '¡Lo lograste!'];
+    const detalle = r.pais
+      ? `Es <strong>${esc(r.pais.nombre)}</strong>. <a href="#/pais/${esc(r.pais.codigo)}" target="_blank" rel="noopener">Conoce este país ↗<span class="sr-only"> (se abre en otra pestaña)</span></a>`
+      : `<strong>${esc(r.palabra.palabra)}</strong>: ${esc(r.palabra.simple)} ${abrirPalabra
+        ? `<button type="button" class="jg-ver-palabra" data-ver-palabra="${esc(r.palabra.palabra)}">📖 Ver en el diccionario</button>`
+        : `<a href="#/palabra/${encodeURIComponent(r.palabra.palabra)}">Ver en el diccionario →</a>`}`;
+    return `
+      <div class="jg-retro ${bien ? 'bien' : 'mal'}" role="status" aria-live="polite">
+        <div class="jg-retro-mascota">${mascota(bien ? 'feliz' : r.revelada ? 'pensando' : 'triste', 64)}</div>
+        <div class="jg-retro-texto">
+          <p class="jg-retro-titulo">${bien ? `${azar(frasesBien)} <span class="jg-mas-xp">+${r.xp} XP</span>${r.pistaUsada ? ' <small class="muted">(con pista)</small>' : ''}` : r.revelada ? '👀 Esta es la respuesta:' : '¡Casi! La respuesta era…'}</p>
+          <p>${detalle}</p>
+        </div>
+        <button type="button" class="btn-primary" data-accion="siguiente">${ultima ? 'Ver resultado 🏁' : 'Siguiente →'}</button>
+      </div>`;
+  }
+
+  function pintar({ enfocar = true } = {}) {
+    contenedor().innerHTML = `<div class="jg-panel jg-juego">${cabecera()}${cuerpo()}${ayudas()}${retro()}</div>`;
+    if (enfocar && partida.respondida) $('[data-accion="siguiente"]', contenedor())?.focus({ preventScroll: true });
+  }
+
+  // ---------- Responder ----------
+  function terminarRonda(acierto, xpBase = XP_ACIERTO) {
+    const r = ronda();
+    partida.respondida = true;
+    r.resultado = acierto;
+    r.xp = 0;
+    if (acierto) {
+      if (r.pistaUsada) xpBase = Math.min(xpBase, XP_CON_PISTA);
+      partida.combo++;
+      r.xp = xpBase + Math.min(10, (partida.combo - 1) * 2);   // bono por racha de aciertos
+      partida.aciertos++;
+      partida.xp += r.xp;
+    } else {
+      partida.combo = 0;
+    }
+    pintar();
+  }
+
+  function sacudir() {
+    const el = $('.jg-palabra-letras', contenedor());
+    if (!el) return;
+    el.classList.remove('sacudir');
+    void el.offsetWidth;
+    el.classList.add('sacudir');
+  }
+
+  function elegirOpcion(k) {
+    const r = ronda();
+    if (partida.respondida || !r.opciones[k]) return;
+    r.elegida = k;
+    terminarRonda(r.opciones[k].ok);
+  }
+
+  function tocarTecla(id) {
+    const r = ronda();
+    const t = r.teclas.find(x => x.id === id);
+    if (partida.respondida || !t || t.usada) return;
+    const esperada = r.ls[r.ocultas[r.llenas]];
+    if (t.l === esperada) {
+      t.usada = true;
+      r.llenas++;
+      if (r.llenas === r.ocultas.length) return terminarRonda(true, r.errores === 0 ? XP_ACIERTO : 5);
+      pintar({ enfocar: false });
+    } else {
+      r.errores++;
+      if (r.errores >= 3) return terminarRonda(false);
+      sacudir();
+    }
+  }
+
+  function probarLetra(l) {
+    const r = ronda();
+    if (partida.respondida || r.probadas.includes(l)) return;
+    r.probadas.push(l);
+    if (!r.ls.some(x => base(x) === l)) r.vidas--;
+    const completa = r.ls.every(x => !/\p{L}/u.test(x) || r.probadas.includes(base(x)));
+    if (completa) return terminarRonda(true, XP_ACIERTO + r.vidas * 2);
+    if (r.vidas <= 0) return terminarRonda(false);
+    pintar({ enfocar: false });
+    $(`[data-letra="${l}"]`, contenedor())?.nextElementSibling?.focus({ preventScroll: true });
+  }
+
+  function tocarFicha(id) {
+    const r = ronda();
+    if (partida.respondida || r.elegidas.includes(id)) return;
+    r.elegidas.push(id);
+    if (r.elegidas.length < r.ls.length) return pintar({ enfocar: false });
+    const intento = r.elegidas.map(x => r.fichas.find(f => f.id === x).l).join('');
+    if (intento === r.ls.join('')) return terminarRonda(true, r.errores === 0 ? XP_ACIERTO : 5);
+    r.errores++;
+    if (r.errores >= 3) return terminarRonda(false);
+    pintar({ enfocar: false });
+    sacudir();
+    setTimeout(() => { if (partida && ronda() === r && !partida.respondida) { r.elegidas = []; pintar({ enfocar: false }); } }, 700);
+  }
+
+  // ---------- Pista y respuesta ----------
+  function usarPista() {
+    const r = ronda();
+    if (partida.respondida || r.pistaUsada) return;
+    r.pistaUsada = true;
+    switch (partida.juego) {
+      case 'quiz':
+        azar(r.opciones.filter(o => !o.ok)).quitada = true;
+        r.pista = 'Quitamos una respuesta que no era. ¡Ahora tienes menos opciones!';
+        break;
+      case 'banderas':
+        r.pista = `Este país está en ${r.pais.continente}.`;
+        break;
+      case 'completar': {
+        const l = r.ls[r.ocultas[r.llenas]];
+        const t = r.teclas.find(x => !x.usada && x.l === l);
+        if (t) t.usada = true;
+        r.llenas++;
+        r.pista = 'Te pusimos una de las letras que faltan.';
+        if (r.llenas === r.ocultas.length) return terminarRonda(true, XP_CON_PISTA);
+        break;
+      }
+      case 'ahorcado': {
+        const faltan = [...new Set(r.ls.filter(x => /\p{L}/u.test(x)).map(base))].filter(l => !r.probadas.includes(l));
+        if (faltan.length) r.probadas.push(azar(faltan));
+        r.pista = 'Te descubrimos una letra, ¡sin reventar globos!';
+        if (r.ls.every(x => !/\p{L}/u.test(x) || r.probadas.includes(base(x)))) return terminarRonda(true, XP_CON_PISTA);
+        break;
+      }
+      case 'ordenar': {
+        const primera = r.fichas.find(f => f.l === r.ls[0]);
+        r.elegidas = primera ? [primera.id] : [];
+        r.pista = 'La primera letra ya está en su lugar.';
+        break;
+      }
+    }
+    pintar({ enfocar: false });
+  }
+
+  function verRespuesta() {
+    if (partida.respondida) return;
+    if (!PLAN.premium) {
+      toast('🔒 Ver la respuesta es parte de Cerebrito Premium. ¡Usa tu pista! 💡');
+      return;
+    }
+    const r = ronda();
+    r.revelada = true;
+    r.elegida = undefined;
+    terminarRonda(false);
+  }
+
+  // ---------- Siguiente y final ----------
+  function siguiente() {
+    if (partida.i < partida.rondas.length - 1) {
+      partida.i++;
+      partida.respondida = false;
+      pintar({ enfocar: false });
+      $('.jg-juego', contenedor())?.scrollIntoView({ block: 'nearest' });
+      return;
+    }
+    final();
+  }
+
+  function final() {
+    const j = juegoActual();
+    const total = partida.rondas.length;
+    const res = registrarPartida(j.id, { xp: partida.xp, aciertos: partida.aciertos, total });
+    const frase = res.aciertos === total ? '¡Perfecto! ¡Las acertaste todas! 🌟'
+      : res.aciertos >= total * 0.7 ? '¡Muy buen trabajo!'
+      : res.aciertos >= total * 0.4 ? '¡Bien! Cada partida aprendes más.'
+      : '¡Sigue practicando, tú puedes!';
+    const pct = Math.round((res.nivel.actual / res.nivel.meta) * 100);
+    // Camino: estrellas, desbloqueo y botones
+    const nivel = partida.nivel;
+    let bloqueCamino = '';
+    let botones = `
+          <button type="button" class="btn-primary" data-juego="${j.id}">🔁 Jugar otra vez</button>
+          <button type="button" class="btn-soft" data-accion="volver">🎮 Otros juegos</button>`;
+    let celebrar = res.aciertos >= total / 2;
+    if (nivel) {
+      const est = estrellasPor(res.aciertos, total);
+      const cam = guardarCamino(j.id, nivel, est);
+      const minimo = Math.ceil(total * 0.6);
+      const sig = nivel + 1;
+      const haySiguiente = est > 0 && sig <= TOTAL_NIVELES;
+      bloqueCamino = `
+        ${estrellasHTML(est, 'grandes')}
+        ${est === 0 ? `<p class="jg-record">Necesitas ${minimo} correctas para pasar este nivel. ¡Tú puedes!</p>`
+          : cam.nuevo ? `<p class="jg-subio">🔓 ¡Desbloqueaste el nivel ${sig}!${seccionDe(sig) !== seccionDe(nivel) ? ` Empieza la sección <strong>${esc(seccionDe(sig).nombre)}</strong>.` : ''}</p>`
+          : nivel === TOTAL_NIVELES ? '<p class="jg-subio">🏆 ¡Completaste todo el camino!</p>' : ''}`;
+      botones = `
+          ${haySiguiente ? `<button type="button" class="btn-primary" data-jugar="${j.id}" data-nivel="${sig}">${nivelBloqueadoPremium(sig) ? '🔒' : '▶️'} Nivel ${sig}</button>` : ''}
+          <button type="button" class="${haySiguiente ? 'btn-soft' : 'btn-primary'}" data-jugar="${j.id}" data-nivel="${nivel}">🔁 Repetir nivel</button>
+          <button type="button" class="btn-soft" data-camino="${j.id}">🗺️ Ver camino</button>`;
+      celebrar = est > 0;
+    }
+    contenedor().innerHTML = `
+      <div class="jg-panel jg-centro jg-final">
+        <div class="mascota-dialogo">${mascota(celebrar ? 'celebrando' : 'feliz', 110)}</div>
+        ${nivel ? `<p class="jg-seccion-num">${esc(seccionDe(nivel).nombre)} · Nivel ${nivel}</p>` : ''}
+        <h2>${frase}</h2>
+        <p class="jg-final-aciertos"><strong>${res.aciertos}</strong> de ${total} correctas</p>
+        ${bloqueCamino}
+        ${!nivel && res.record ? '<p class="jg-record">🏅 ¡Nuevo récord en este juego!</p>' : ''}
+        <ul class="jg-final-xp">
+          <li><span>Respuestas correctas</span><strong>+${res.xpJuego} XP</strong></li>
+          <li><span>Terminar la partida</span><strong>+${XP_FINAL} XP</strong></li>
+          ${res.bonoDiario ? `<li><span>Primera partida del día 🔥</span><strong>+${res.bonoDiario} XP</strong></li>` : ''}
+          <li class="total"><span>Total</span><strong>+${res.ganado} XP</strong></li>
+        </ul>
+        ${res.subioNivel ? `<p class="jg-subio">🎉 ¡Ahora eres jugador nivel ${res.nivel.nivel}! <strong>${res.nivel.icono} ${esc(res.nivel.titulo)}</strong></p>` : ''}
+        <div class="jg-final-nivel">
+          <p>Jugador nivel ${res.nivel.nivel} · ${res.nivel.actual} / ${res.nivel.meta} XP</p>
+          <div class="jg-barra" role="progressbar" aria-label="Experiencia para el siguiente nivel" aria-valuemin="0" aria-valuemax="${res.nivel.meta}" aria-valuenow="${res.nivel.actual}"><span data-pct="${pct}"></span></div>
+          <p class="muted">🔥 ${res.racha === 1 ? '1 día jugando: ¡vuelve mañana para empezar tu racha!' : `${res.racha} días seguidos jugando`}</p>
+        </div>
+        <div class="jg-final-botones">${botones}
+        </div>
+      </div>`;
+    llenarBarras();
+    arriba();
+    if (celebrar || res.subioNivel) confeti();
+    partida = null;
+  }
+
+  // ---------- Clics (un solo escuchador para todo) ----------
+  document.addEventListener('click', e => {
+    const raiz = contenedor();
+    if (!raiz || !raiz.contains(e.target)) return;
+    const b = e.target.closest('button');
+    if (!b || b.disabled) return;
+    const d = b.dataset;
+    if (d.verPalabra) return abrirPalabra?.(d.verPalabra);   // ventana encima: la partida sigue igual
+    if (d.juego) return empezar(d.juego);
+    if (d.camino) return mostrarCamino(d.camino);
+    if (d.jugar) return tocarNivel(d.jugar, Number(d.nivel));
+    if (d.accion === 'volver') return mostrarInicio();
+    if (!partida) return;
+    if (d.accion === 'siguiente') return siguiente();
+    if (d.accion === 'pista') return usarPista();
+    if (d.accion === 'respuesta') return verRespuesta();
+    if (d.accion === 'borrar') { ronda().elegidas = []; return pintar({ enfocar: false }); }
+    if (d.opcion != null) return elegirOpcion(Number(d.opcion));
+    if (d.tecla != null) return tocarTecla(Number(d.tecla));
+    if (d.letra) return probarLetra(d.letra);
+    if (d.ficha != null) return tocarFicha(Number(d.ficha));
+    if (d.quitar != null) { ronda().elegidas.splice(Number(d.quitar), 1); return pintar({ enfocar: false }); }
+  });
+
+  // En el ahorcado también se puede jugar con el teclado físico
+  document.addEventListener('keydown', e => {
+    if (!partida || partida.juego !== 'ahorcado' || partida.respondida || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (!contenedor()?.offsetParent || /input|textarea|select/i.test(e.target.tagName)) return;
+    const l = base(e.key);
+    if (/^[a-zñ]$/.test(l)) { e.preventDefault(); probarLetra(l); }
+  });
+
+  return {
+    mostrar: mostrarInicio,
+    progreso: () => { const p = leerProgreso(); return { ...p, ...nivelDe(p.xp) }; },
+    // Para pruebas
+    _interno: { nivelDe, xpPara, taparPalabra, definicionCorta, base, configNivel, estrellasPor, TOTAL_NIVELES, SECCIONES }
+  };
+};

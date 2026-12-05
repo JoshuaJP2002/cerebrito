@@ -445,6 +445,59 @@
       </article>`;
   }
 
+  // =========================================================
+  //  VENTANA DE PALABRA (se abre encima, por ejemplo desde los juegos)
+  // =========================================================
+  let ventanaPalabra = null;   // la palabra que se está mostrando en la ventana
+  let ventanaHistorial = [];   // palabras anteriores (al tocar sinónimos), para poder volver
+
+  function ventana() {
+    let dlg = $('#ventana-palabra');
+    if (dlg) return dlg;
+    dlg = document.createElement('dialog');
+    dlg.id = 'ventana-palabra';
+    dlg.className = 'ventana';
+    dlg.setAttribute('aria-labelledby', 'ventana-titulo');
+    dlg.innerHTML = `
+      <div class="ventana-barra">
+        <button type="button" class="volver ventana-atras" data-ventana-atras hidden>← Volver</button>
+        <p id="ventana-titulo">📖 Diccionario</p>
+        <button type="button" class="icon-btn" data-cerrar-ventana aria-label="Cerrar y seguir jugando">✕</button>
+      </div>
+      <div class="ventana-cuerpo"></div>
+      <div class="ventana-pie">
+        <button type="button" class="btn-primary" data-cerrar-ventana>← Seguir jugando</button>
+      </div>`;
+    document.body.appendChild(dlg);
+    dlg.addEventListener('close', () => { detenerAudio(); ventanaPalabra = null; ventanaHistorial = []; });
+    // Tocar fuera de la ventana (el fondo oscuro) también la cierra
+    dlg.addEventListener('click', e => { if (e.target === dlg) dlg.close(); });
+    return dlg;
+  }
+
+  async function abrirPalabra(q, { desdeSinonimo = false } = {}) {
+    const dlg = ventana();
+    const cuerpo = $('.ventana-cuerpo', dlg);
+    if (!dlg.open) ventanaHistorial = [];
+    if (desdeSinonimo && ventanaPalabra) ventanaHistorial.push(ventanaPalabra.palabra);
+    const atras = $('[data-ventana-atras]', dlg);
+    atras.hidden = !ventanaHistorial.length;
+    if (ventanaHistorial.length) atras.textContent = `← Volver a «${ventanaHistorial[ventanaHistorial.length - 1]}»`;
+    cuerpo.innerHTML = `<div class="loading">${mascota('pensando', 'Buscando<span class="dots"></span>')}</div>`;
+    if (!dlg.open) dlg.showModal();
+    detenerAudio();
+    const c = await Fuente.buscar(q, { forzar: true });
+    if (!dlg.open) return;
+    if (c.tipo === 'ok') {
+      ventanaPalabra = c.palabra;
+      cuerpo.innerHTML = wordCard(c.palabra);
+    } else {
+      ventanaPalabra = null;
+      cuerpo.innerHTML = `<p class="empty">${esc(c.mensaje || 'No pudimos cargar esta palabra. Intenta de nuevo.')}</p>`;
+    }
+    cuerpo.scrollTop = 0;
+  }
+
   function suggestionsBlock(list) {
     return list && list.length
       ? `<div class="did-you-mean"><span>¿Quizás quisiste buscar?</span>${list.map(w =>
@@ -515,10 +568,18 @@
     const capa = document.createElement('div');
     capa.className = 'confeti';
     capa.setAttribute('aria-hidden', 'true');
-    capa.innerHTML = Array.from({ length: 36 }, (_, i) =>
-      `<span style="left:${Math.random() * 100}%;background:${colores[i % colores.length]};` +
-      `animation-delay:${(Math.random() * 0.4).toFixed(2)}s;animation-duration:${(1.6 + Math.random() * 1.2).toFixed(2)}s;` +
-      `transform:rotate(${Math.round(Math.random() * 360)}deg)"></span>`).join('');
+    // Los estilos se ponen con JavaScript: la seguridad del sitio (CSP) bloquea style="" en el HTML
+    for (let i = 0; i < 36; i++) {
+      const pieza = document.createElement('span');
+      Object.assign(pieza.style, {
+        left: `${Math.random() * 100}%`,
+        background: colores[i % colores.length],
+        animationDelay: `${(Math.random() * 0.4).toFixed(2)}s`,
+        animationDuration: `${(1.6 + Math.random() * 1.2).toFixed(2)}s`,
+        transform: `rotate(${Math.round(Math.random() * 360)}deg)`
+      });
+      capa.appendChild(pieza);
+    }
     document.body.appendChild(capa);
     setTimeout(() => capa.remove(), 3500);
   }
@@ -643,7 +704,7 @@
     let hash = '';
     try { hash = decodeURIComponent(location.hash.slice(1)); } catch { hash = ''; }
     const [, view = '', param = ''] = hash.split('/');
-    const known = { '': 'inicio', palabra: 'inicio', buscar: 'inicio', explorar: 'explorar', favoritos: 'favoritos', paises: 'paises', pais: 'pais' };
+    const known = { '': 'inicio', palabra: 'inicio', buscar: 'inicio', explorar: 'explorar', favoritos: 'favoritos', paises: 'paises', pais: 'pais', juegos: 'juegos' };
     const v = known[view] || 'inicio';
     state.vista = v;
 
@@ -661,6 +722,8 @@
     } else if (v === 'explorar') {
       loadExplore();
       document.title = 'Explorar · Cerebrito';
+    } else if (v === 'juegos') {
+      juegos?.mostrar();
     } else if (v === 'paises') {
       paises?.mostrarLista();
     } else if (v === 'pais') {
@@ -779,11 +842,21 @@
   });
 
   document.addEventListener('click', e => {
+    if (e.target.closest('[data-cerrar-ventana]')) { $('#ventana-palabra')?.close(); return; }
+    if (e.target.closest('[data-ventana-atras]')) {
+      const anterior = ventanaHistorial.pop();
+      if (anterior) { ventanaPalabra = null; abrirPalabra(anterior); }
+      return;
+    }
     const t = e.target.closest('[data-word],[data-forzar],[data-copy],[data-speak],[data-fav],[data-share],[data-lang-toggle],[data-level],[data-letter]');
     if (!t) return;
     const d = t.dataset;
+    const enVentana = Boolean(t.closest('#ventana-palabra'));
 
-    if (d.forzar !== undefined) {
+    if (d.forzar !== undefined && enVentana) {
+      // Un sinónimo dentro de la ventana se abre en la misma ventana (sin salir del juego)
+      abrirPalabra(d.forzar, { desdeSinonimo: true });
+    } else if (d.forzar !== undefined) {
       // Los sinónimos ya están bien escritos: se buscan directo, sin el paso de "¿Quizás?"
       els.input.value = d.forzar;
       location.hash = `#/buscar/${encodeURIComponent(d.forzar)}`;
@@ -808,11 +881,12 @@
       if (on) {
         state.favs = state.favs.filter(f => f.palabra !== d.fav);
       } else {
-        const w = state.current.word;
+        const w = enVentana && ventanaPalabra?.palabra === d.fav ? ventanaPalabra : state.current.word;
         if (w && w.palabra === d.fav) state.favs = [...state.favs, mini(w)];
       }
       store.set('favoritos', state.favs);
       renderResult();
+      if (enVentana && ventanaPalabra) $('#ventana-palabra .ventana-cuerpo').innerHTML = wordCard(ventanaPalabra);
       toast(on ? 'Quitada de favoritos' : 'Guardada en favoritos 💖');
     } else if (d.share !== undefined) {
       const url = `${location.origin}${location.pathname}#/palabra/${encodeURIComponent(d.share)}`;
@@ -849,12 +923,22 @@
   }
 
   // Al cambiar de página, el audio se detiene
-  window.addEventListener('hashchange', () => { detenerAudio(); route(); });
+  window.addEventListener('hashchange', () => { detenerAudio(); $('#ventana-palabra')?.close(); route(); });
 
   // ---------- Módulo de países (public/js/paises.js) ----------
   const paises = window.CerebritoPaises
     ? window.CerebritoPaises({ $, $$, esc, norm, levenshtein, tolerancia, toast, getJSON, copiarTexto, apiBase: API_BASE, estado: () => state })
     : null;
+
+  // ---------- Módulo de juegos (public/js/juegos.js) ----------
+  const juegos = window.CerebritoJuegos
+    ? window.CerebritoJuegos({ $, esc, getJSON, estado: () => state, palabrasLocales: () => LOCAL_WORDS, apiBase: API_BASE, confeti, toast, abrirPalabra })
+    : null;
+  // Tocar "Juegos" estando ya en un juego vuelve a la lista (la dirección no cambia)
+  document.addEventListener('click', e => {
+    const enlace = e.target.closest('a[href="#/juegos"]');
+    if (enlace && location.hash === '#/juegos') { e.preventDefault(); juegos?.mostrar(); window.scrollTo({ top: 0 }); }
+  });
 
   // ---------- Inicio ----------
   const logo = $('.brand-icon');

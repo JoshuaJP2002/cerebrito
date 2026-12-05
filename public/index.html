@@ -26,6 +26,7 @@
       <a href="#/" data-nav="inicio">🔎 <span>Buscar</span></a>
       <a href="#/explorar" data-nav="explorar">🧭 <span>Explorar</span></a>
       <a href="#/paises" data-nav="paises">🌎 <span>Países</span></a>
+      <a href="#/juegos" data-nav="juegos">🎮 <span>Juegos</span></a>
       <a href="#/favoritos" data-nav="favoritos">💖 <span>Favoritos</span></a>
     </nav>
     <button type="button" id="tema-btn" class="tema-btn" aria-label="Cambiar a modo noche" aria-pressed="false" title="Modo noche">🌙</button>
@@ -123,6 +124,11 @@
       <div id="paises-grid" class="grid paises-grid"></div>
     </section>
 
+    <!-- ===== Vista: Juegos ===== -->
+    <section id="view-juegos" class="view" hidden>
+      <div id="juegos"></div>
+    </section>
+
     <!-- ===== Vista: Un país ===== -->
     <section id="view-pais" class="view" hidden>
       <div id="pais-detalle" aria-live="polite"></div>
@@ -146,6 +152,7 @@
             <li><a href="#/">🔎 Buscar palabras</a></li>
             <li><a href="#/explorar">🧭 Explorar de la A a la Z</a></li>
             <li><a href="#/paises">🌎 Países del mundo</a></li>
+            <li><a href="#/juegos">🎮 Juegos de palabras</a></li>
             <li><a href="#/favoritos">💖 Mis favoritos</a></li>
           </ul>
         </nav>
@@ -165,6 +172,7 @@
   <script src="js/mascota.js"></script>
   <script src="js/data.js"></script>
   <script src="js/paises.js"></script>
+  <script src="js/juegos.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>
