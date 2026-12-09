@@ -132,7 +132,7 @@
     if (sonando) {
       boton.dataset.original = boton.innerHTML;
       boton.dataset.etiqueta = boton.getAttribute('aria-label') || '';
-      boton.innerHTML = boton.classList.contains('icon-btn') ? '⏹️' : '⏹️ Detener';
+      boton.innerHTML = boton.matches('.icon-btn, .jg-escuchar') ? '⏹️' : '⏹️ Detener';
       boton.setAttribute('aria-label', 'Detener el audio');
       boton.classList.add('sonando');
       boton.setAttribute('aria-pressed', 'true');
@@ -968,7 +968,7 @@
 
   // ---------- Módulo de juegos (public/js/juegos.js) ----------
   const juegos = window.CerebritoJuegos
-    ? window.CerebritoJuegos({ $, esc, getJSON, estado: () => state, palabrasLocales: () => LOCAL_WORDS, apiBase: API_BASE, confeti, toast, abrirPalabra, abrirPais })
+    ? window.CerebritoJuegos({ $, esc, getJSON, estado: () => state, palabrasLocales: () => LOCAL_WORDS, apiBase: API_BASE, confeti, toast, abrirPalabra, abrirPais, hablar: speak })
     : null;
   // Tocar "Juegos" estando ya en un juego vuelve a la lista (la dirección no cambia)
   document.addEventListener('click', e => {

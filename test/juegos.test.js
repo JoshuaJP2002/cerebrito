@@ -22,7 +22,7 @@ describe('juegos', () => {
   });
 
   test('la dificultad nunca baja de un nivel al siguiente', () => {
-    for (const id of ['completar', 'ahorcado', 'ordenar']) {
+    for (const id of ['completar', 'ahorcado', 'ordenar', 'dictado']) {
       for (let n = 2; n <= J.TOTAL_NIVELES; n++) {
         const a = J.configNivel(id, n - 1), b = J.configNivel(id, n);
         assert.ok(b.min >= a.min && b.max >= a.max, `${id} nivel ${n}: palabras más cortas que el anterior`);
@@ -30,7 +30,14 @@ describe('juegos', () => {
         if (id === 'ahorcado') assert.ok(b.vidas <= a.vidas, `ahorcado nivel ${n}: más globos que el anterior`);
       }
     }
-    for (let n = 2; n <= J.TOTAL_NIVELES; n++) assert.ok(J.configNivel('banderas', n).opciones >= J.configNivel('banderas', n - 1).opciones);
+    for (const id of ['banderas', 'capitales', 'traductor']) {
+      for (let n = 2; n <= J.TOTAL_NIVELES; n++) assert.ok(J.configNivel(id, n).opciones >= J.configNivel(id, n - 1).opciones, `${id} nivel ${n}`);
+    }
+    // Dictado: las tildes cuentan desde la sección 6; traductor: empieza solo con inglés y termina con 5 idiomas
+    assert.equal(J.configNivel('dictado', 1).tildes, false);
+    assert.equal(J.configNivel('dictado', J.TOTAL_NIVELES).tildes, true);
+    assert.deepEqual([...J.configNivel('traductor', 1).idiomas], ['en']);
+    assert.equal(J.configNivel('traductor', J.TOTAL_NIVELES).idiomas.length, 5);
     // El primer nivel es fácil y el último difícil
     assert.equal(J.configNivel('completar', 1).ocultas, 1);
     assert.equal(J.configNivel('ahorcado', J.TOTAL_NIVELES).vidas, 4);

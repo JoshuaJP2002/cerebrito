@@ -962,6 +962,33 @@ button.jg-letra.llena:hover { background: var(--rosa); }
 .jg-ayuda-texto { background: #FFF8D6; border: 2px dashed #F2DF8A; border-radius: var(--radius-sm); padding: .5rem 1rem; font-weight: 700; text-align: center; }
 .jg-opcion.quitada { text-decoration: line-through; opacity: .35; }
 
+/* Escucha y escribe (dictado) */
+.jg-dictado { display: flex; flex-direction: column; align-items: center; gap: .9rem; }
+.jg-escuchar {
+  display: grid; place-items: center; width: 6rem; height: 6rem; border-radius: 50%; font-size: 2.6rem;
+  background: radial-gradient(circle at 35% 30%, #CDBDF7, var(--lila-fuerte) 65%); box-shadow: 0 7px 0 #7C5FD0;
+  transition: transform .12s, box-shadow .12s;
+}
+.jg-escuchar:hover { transform: translateY(-2px); }
+.jg-escuchar:active { transform: translateY(5px); box-shadow: 0 2px 0 #7C5FD0; }
+.jg-escuchar.sonando { animation: audio-latido 1.2s ease-in-out infinite; }
+.jg-dictado-form { display: flex; flex-wrap: wrap; justify-content: center; gap: .6rem; width: 100%; max-width: 30rem; }
+.jg-escribe {
+  flex: 1 1 14rem; min-width: 0; padding: .7rem 1rem; border-radius: 16px; border: 3px solid var(--lila);
+  font-family: var(--font-title); font-size: 1.7rem; text-align: center; letter-spacing: .04em; color: var(--text); background: var(--white);
+}
+.jg-escribe:focus { outline: none; border-color: var(--lila-fuerte); box-shadow: 0 0 0 4px rgba(168, 141, 240, .25); }
+.jg-escribe:disabled { background: var(--menta); border-color: var(--menta-fuerte); }
+.jg-dictado-form .btn-primary { width: auto; }
+.jg-tildes { display: flex; flex-wrap: wrap; justify-content: center; gap: .4rem; }
+.jg-tildes { margin-top: -.5rem; }
+.jg-tildes-ayuda { font-size: .82rem; font-weight: 700; color: var(--muted); }
+.jg-tildes .jg-tecla { min-width: 2.4rem; height: 2.4rem; font-size: 1.05rem; border-width: 1px; box-shadow: none; background: #F7F5FF; }
+.jg-escribe::placeholder { font-family: var(--font-body); font-size: 1.05rem; letter-spacing: 0; color: #A9A4BD; }
+.jg-nota { font-weight: 700; color: var(--muted); font-size: .92rem; }
+.jg-escrito { font-family: var(--font-title); font-size: 1.15em; letter-spacing: .03em; }
+.jg-bandera.chica { width: min(150px, 45%); margin-bottom: .5rem; }
+
 /* Globos del ahorcado */
 .jg-globos { position: relative; width: 230px; height: 200px; margin: 0 auto; }
 .jg-globo {

@@ -265,6 +265,7 @@ describe('juegos', () => {
         assert.ok(!/[\s-]/.test(p.palabra), p.palabra);
         assert.ok([...p.palabra].length >= 4 && [...p.palabra].length <= 8, p.palabra);
         assert.ok(p.simple.length > 0);
+        assert.equal(typeof p.traducciones, 'object');
         assert.notEqual(p.palabra, 'grosería');
       }
       assert.equal(new Set(lista.map(p => p.palabra)).size, lista.length);

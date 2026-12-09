@@ -6,7 +6,7 @@
      este dispositivo; cuando haya cuentas se guardarán en el servidor).
    - Algunos juegos son Premium (ver PLAN y JUEGOS abajo).
    ========================================================= */
-window.CerebritoJuegos = function crearJuegos({ $, esc, getJSON, estado, palabrasLocales, apiBase = '', confeti = () => {}, toast = () => {}, abrirPalabra = null, abrirPais = null }) {
+window.CerebritoJuegos = function crearJuegos({ $, esc, getJSON, estado, palabrasLocales, apiBase = '', confeti = () => {}, toast = () => {}, abrirPalabra = null, abrirPais = null, hablar = null }) {
 
   // ---------- Configuración ----------
   // Cuando existan las cuentas, "premium" vendrá del servidor según el usuario.
@@ -25,8 +25,16 @@ window.CerebritoJuegos = function crearJuegos({ $, esc, getJSON, estado, palabra
     { id: 'completar', emoji: '✏️', nombre: 'Completa la palabra', desc: 'Toca las letras que faltan en la palabra.', premium: false, color: 'menta', camino: true },
     { id: 'ahorcado', emoji: '🎈', nombre: 'El ahorcado', desc: 'Adivina la palabra antes de que se revienten los globos.', premium: false, color: 'cielo', camino: true },
     { id: 'ordenar', emoji: '🔀', nombre: 'Ordena las letras', desc: 'Las letras se mezclaron. ¡Ponlas en orden!', premium: true, color: 'lila', camino: true },
-    { id: 'banderas', emoji: '🚩', nombre: '¿De qué país es?', desc: 'Mira la bandera y adivina el país.', premium: true, color: 'durazno', camino: true }
+    { id: 'banderas', emoji: '🚩', nombre: '¿De qué país es?', desc: 'Mira la bandera y adivina el país.', premium: true, color: 'durazno', camino: true },
+    { id: 'dictado', emoji: '🎧', nombre: 'Escucha y escribe', desc: 'Cerebrito dice una palabra y tú la escribes.', premium: true, color: 'cielo', camino: true },
+    { id: 'capitales', emoji: '🏛️', nombre: 'Capitales del mundo', desc: 'Elige la capital de cada país.', premium: true, color: 'durazno', camino: true },
+    { id: 'traductor', emoji: '🌍', nombre: 'Traductor veloz', desc: '¿Cómo se dice en inglés y otros idiomas?', premium: true, color: 'menta', camino: true }
   ];
+
+  const IDIOMAS = {
+    en: { nombre: 'inglés', voz: 'en-US' }, fr: { nombre: 'francés', voz: 'fr-FR' }, pt: { nombre: 'portugués', voz: 'pt-BR' },
+    it: { nombre: 'italiano', voz: 'it-IT' }, de: { nombre: 'alemán', voz: 'de-DE' }
+  };
 
   // ---------- Camino de niveles (como las secciones de Duolingo) ----------
   // 20 secciones de aventura, 3 niveles cada una. Cada sección tiene su propio diseño (ver .tema-N en el CSS).
@@ -82,8 +90,17 @@ window.CerebritoJuegos = function crearJuegos({ $, esc, getJSON, estado, palabra
       const min = Math.round(4 + t * 6);
       return { n: RONDAS_NIVEL, min, max: min + Math.round(t * 2) };
     }
-    if (id === 'banderas') {
+    if (id === 'banderas' || id === 'capitales') {
       return { n: RONDAS_NIVEL, opciones: 3 + Math.round(t * 3), modo: t < 0.1 ? 'lejos' : t < 0.35 ? 'azar' : 'cerca' };
+    }
+    if (id === 'dictado') {
+      const min = Math.round(3 + t * 7);
+      // Desde la sección 6 las tildes cuentan para acertar
+      return { n: RONDAS_NIVEL, min, max: min + 1 + Math.round(t * 2), tildes: t >= 0.25 };
+    }
+    if (id === 'traductor') {
+      const idiomas = t < 0.3 ? ['en'] : t < 0.6 ? ['en', 'fr', 'pt'] : ['en', 'fr', 'pt', 'it', 'de'];
+      return { n: RONDAS_NIVEL, min: 3, max: 6 + Math.round(t * 6), opciones: t < 0.5 ? 3 : 4, idiomas };
     }
     return {};
   }
@@ -293,7 +310,55 @@ window.CerebritoJuegos = function crearJuegos({ $, esc, getJSON, estado, palabra
     });
   }
 
-  const ARMAR = { quiz: rondasQuiz, completar: rondasCompletar, ahorcado: rondasAhorcado, ordenar: rondasOrdenar, banderas: rondasBanderas };
+  async function rondasCapitales({ n = RONDAS, opciones = 4, modo = 'cerca' } = {}) {
+    const conCapital = (await pedirPaises()).filter(p => p.capital && p.capital !== '—');
+    // Preferimos los países con datos ya verificados (capital en español); si no hay suficientes, todos
+    const verificados = conCapital.filter(p => p.listo);
+    const todos = verificados.length >= 20 ? verificados : conCapital;
+    if (todos.length < 6) return [];
+    return mezclar(todos).slice(0, n).map(p => {
+      const resto = todos.filter(o => o.codigo !== p.codigo && baseTexto(o.capital) !== baseTexto(p.capital));
+      const cerca = resto.filter(o => o.continente === p.continente);
+      const lejos = resto.filter(o => o.continente !== p.continente);
+      const fuente = modo === 'cerca' ? cerca : modo === 'lejos' ? lejos : resto;
+      const otros = mezclar(fuente.length >= opciones - 1 ? fuente : resto).slice(0, opciones - 1);
+      return { pais: p, opciones: mezclar([p, ...otros]).map(o => ({ texto: o.capital, ok: o === p })) };
+    });
+  }
+
+  async function rondasDictado({ n = RONDAS, min = 3, max = 8, tildes = false } = {}) {
+    const ps = await palabrasPara(n, min, max);
+    return ps.map(p => ({ palabra: p, tildes, intentos: 0, intento: '' }));
+  }
+
+  async function rondasTraductor({ n = RONDAS, min = 3, max = 10, opciones = 4, idiomas = ['en'] } = {}) {
+    const limpia = t => String(t || '').trim();
+    const ps = (await palabrasPara(Math.min(30, n + 15), min, max)).filter(p => p.traducciones);
+    const rondas = [];
+    for (const p of ps) {
+      if (rondas.length >= n) break;
+      const idioma = azar(idiomas);
+      const correcta = limpia(p.traducciones[idioma]);
+      if (!correcta || correcta === '—') continue;
+      const vistas = new Set([correcta.toLowerCase()]);
+      const otras = [];
+      for (const o of mezclar(ps)) {
+        const t = limpia(o.traducciones?.[idioma]);
+        if (!t || t === '—' || vistas.has(t.toLowerCase())) continue;
+        vistas.add(t.toLowerCase());
+        otras.push(t);
+        if (otras.length >= opciones - 1) break;
+      }
+      if (otras.length < 2) continue;
+      rondas.push({ palabra: p, idioma, opciones: mezclar([{ texto: correcta, ok: true }, ...otras.map(t => ({ texto: t, ok: false }))]) });
+    }
+    return rondas;
+  }
+
+  const ARMAR = {
+    quiz: rondasQuiz, completar: rondasCompletar, ahorcado: rondasAhorcado, ordenar: rondasOrdenar, banderas: rondasBanderas,
+    dictado: rondasDictado, capitales: rondasCapitales, traductor: rondasTraductor
+  };
 
   // ---------- Estado de la partida ----------
   let partida = null;
@@ -524,6 +589,16 @@ window.CerebritoJuegos = function crearJuegos({ $, esc, getJSON, estado, palabra
     if (!j) return mostrarInicio();
     if (j.premium && !PLAN.premium) return mostrarPremium(j);
     if (nivel && nivelBloqueadoPremium(nivel)) return mostrarPremium(j, { seccion: seccionDe(nivel) });
+    if (id === 'dictado' && (!hablar || !('speechSynthesis' in window))) {
+      contenedor().innerHTML = `
+        <div class="jg-panel jg-centro">
+          <div class="mascota-dialogo">${mascota('triste', 96)}</div>
+          <h2>Este navegador no puede hablar 🔇</h2>
+          <p class="muted">Escucha y escribe necesita la voz del navegador. Prueba con Chrome, Edge o Safari.</p>
+          <button type="button" class="btn-primary" data-accion="volver">← Volver a los juegos</button>
+        </div>`;
+      return;
+    }
     contenedor().innerHTML = `<div class="loading" role="status"><div class="mascota-dialogo">${mascota('pensando', 96)}</div>Preparando el juego<span class="dots"></span></div>`;
     const rondas = await ARMAR[id](nivel ? configNivel(id, nivel) : {});
     if (!rondas.length) {
@@ -531,7 +606,7 @@ window.CerebritoJuegos = function crearJuegos({ $, esc, getJSON, estado, palabra
         <div class="jg-panel jg-centro">
           <div class="mascota-dialogo">${mascota('triste', 96)}</div>
           <h2>No pudimos preparar este juego</h2>
-          <p class="muted">${id === 'banderas' ? 'Este juego necesita conexión con el servidor.' : 'Aún no hay suficientes palabras. ¡Prueba más tarde!'}</p>
+          <p class="muted">${['banderas', 'capitales'].includes(id) ? 'Este juego necesita conexión con el servidor.' : 'Aún no hay suficientes palabras. ¡Prueba más tarde!'}</p>
           <button type="button" class="btn-primary" data-accion="volver">← Volver a los juegos</button>
         </div>`;
       return;
@@ -539,6 +614,7 @@ window.CerebritoJuegos = function crearJuegos({ $, esc, getJSON, estado, palabra
     partida = { juego: id, nivel, rondas, i: 0, aciertos: 0, xp: 0, combo: 0, respondida: false };
     pintar();
     arriba();
+    alEmpezarRonda();
   }
 
   // ---------- Dibujar la ronda ----------
@@ -576,6 +652,45 @@ window.CerebritoJuegos = function crearJuegos({ $, esc, getJSON, estado, palabra
         <div class="jg-opciones dos">
           ${r.opciones.map((o, k) => `<button type="button" class="jg-opcion${partida.respondida ? (o.ok ? ' correcta' : r.elegida === k ? ' incorrecta' : '') : o.quitada ? ' quitada' : ''}"
               data-opcion="${k}" ${partida.respondida || o.quitada ? 'disabled' : ''}>${esc(o.texto)}</button>`).join('')}
+        </div>`;
+
+      case 'capitales': return `
+        <img class="jg-bandera chica" src="${apiBase}/banderas/${esc(r.pais.codigo2)}.svg" alt="" width="160" height="120">
+        <p class="jg-pregunta">¿Cuál es la capital de…</p>
+        <p class="jg-palabra">${esc(r.pais.nombre)}?</p>
+        <div class="jg-opciones dos">
+          ${r.opciones.map((o, k) => `<button type="button" class="jg-opcion${partida.respondida ? (o.ok ? ' correcta' : r.elegida === k ? ' incorrecta' : '') : o.quitada ? ' quitada' : ''}"
+              data-opcion="${k}" ${partida.respondida || o.quitada ? 'disabled' : ''}>${esc(o.texto)}</button>`).join('')}
+        </div>`;
+
+      case 'traductor': {
+        const idioma = IDIOMAS[r.idioma];
+        return `
+        <p class="jg-pregunta">¿Cómo se dice en <strong>${idioma.nombre}</strong>…</p>
+        <p class="jg-palabra"><span aria-hidden="true">${esc(r.palabra.emoji)}</span> ${esc(r.palabra.palabra)}?</p>
+        <div class="jg-opciones dos">
+          ${r.opciones.map((o, k) => `<button type="button" lang="${r.idioma}" class="jg-opcion${partida.respondida ? (o.ok ? ' correcta' : r.elegida === k ? ' incorrecta' : '') : o.quitada ? ' quitada' : ''}"
+              data-opcion="${k}" ${partida.respondida || o.quitada ? 'disabled' : ''}>${esc(o.texto)}</button>`).join('')}
+        </div>`;
+      }
+
+      case 'dictado': return `
+        <p class="jg-pregunta">Toca 🔊 para escuchar la palabra y escríbela con tu teclado</p>
+        <div class="jg-dictado">
+          <button type="button" class="jg-escuchar" data-speak="${esc(r.palabra.palabra)}" data-lang="es-ES" aria-label="Escuchar la palabra otra vez">🔊</button>
+          ${pista(r)}
+          <form class="jg-dictado-form" data-dictado novalidate>
+            <label class="sr-only" for="jg-escribe">Escribe la palabra que escuchaste</label>
+            <input id="jg-escribe" class="jg-escribe" type="text" maxlength="30" placeholder="Escribe aquí la palabra…" value="${esc(partida.respondida ? r.palabra.palabra : r.intento)}"
+                   autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" ${partida.respondida ? 'disabled' : ''}>
+            <button type="submit" class="btn-primary" ${partida.respondida ? 'disabled' : ''}>Comprobar</button>
+          </form>
+          <p class="jg-tildes-ayuda" id="jg-tildes-ayuda">¿Tu teclado no tiene tildes? Úsalas aquí:</p>
+          <div class="jg-tildes" role="group" aria-labelledby="jg-tildes-ayuda">
+            ${['á', 'é', 'í', 'ó', 'ú', 'ñ', 'ü'].map(l => `<button type="button" class="jg-tecla" data-insertar="${l}" ${partida.respondida ? 'disabled' : ''}>${l}</button>`).join('')}
+          </div>
+          ${r.tildes ? '<p class="jg-nota">✍️ En este nivel las tildes cuentan.</p>' : ''}
+          ${r.intentos && !partida.respondida ? '<p class="jg-nota">Te queda 1 intento.</p>' : ''}
         </div>`;
 
       case 'completar': {
@@ -666,7 +781,16 @@ window.CerebritoJuegos = function crearJuegos({ $, esc, getJSON, estado, palabra
     const ultima = partida.i === partida.rondas.length - 1;
     const bien = r.resultado;
     const frasesBien = ['¡Muy bien!', '¡Excelente!', '¡Eso es!', '¡Genial!', '¡Lo lograste!'];
-    const detalle = r.pais
+    const botonPais = r.pais && abrirPais ? `<button type="button" class="jg-ver-palabra" data-ver-pais="${esc(r.pais.codigo)}">🌎 Conoce este país</button>` : '';
+    const botonPalabra = r.palabra && abrirPalabra ? `<button type="button" class="jg-ver-palabra" data-ver-palabra="${esc(r.palabra.palabra)}">📖 Ver en el diccionario</button>` : '';
+    const detalle = partida.juego === 'capitales'
+      ? `La capital de <strong>${esc(r.pais.nombre)}</strong> es <strong>${esc(r.pais.capital)}</strong>. ${botonPais}`
+      : partida.juego === 'traductor'
+      ? `<strong>${esc(r.palabra.palabra)}</strong> en ${IDIOMAS[r.idioma].nombre} se dice <strong lang="${r.idioma}">${esc(r.opciones.find(o => o.ok).texto)}</strong>
+         <button type="button" class="jg-ver-palabra" data-speak="${esc(r.opciones.find(o => o.ok).texto)}" data-lang="${IDIOMAS[r.idioma].voz}">🔊 Escuchar</button> ${botonPalabra}`
+      : partida.juego === 'dictado'
+      ? `Se escribe <strong class="jg-escrito">${esc(r.palabra.palabra)}</strong>.${r.notaTilde ? ' ✍️ ¡Ojo con la tilde!' : ''} ${esc(r.palabra.simple)} ${botonPalabra}`
+      : r.pais
       ? `Es <strong>${esc(r.pais.nombre)}</strong>. ${abrirPais
         ? `<button type="button" class="jg-ver-palabra" data-ver-pais="${esc(r.pais.codigo)}">🌎 Conoce este país</button>`
         : `<a href="#/pais/${esc(r.pais.codigo)}" target="_blank" rel="noopener">Conoce este país ↗<span class="sr-only"> (se abre en otra pestaña)</span></a>`}`
@@ -778,6 +902,20 @@ window.CerebritoJuegos = function crearJuegos({ $, esc, getJSON, estado, palabra
       case 'banderas':
         r.pista = `Este país está en ${r.pais.continente}.`;
         break;
+      case 'capitales': {
+        const c = r.pais.capital;
+        r.pista = `La capital empieza con «${[...c][0]}» y tiene ${[...c.replace(/[\s-]/g, '')].length} letras.`;
+        break;
+      }
+      case 'traductor':
+        azar(r.opciones.filter(o => !o.ok && !o.quitada)).quitada = true;
+        r.pista = 'Quitamos una opción que no era.';
+        break;
+      case 'dictado': {
+        const p = r.palabra.palabra;
+        r.pista = `Empieza con «${[...p][0]}» y tiene ${[...p].length} letras.`;
+        break;
+      }
       case 'completar': {
         const l = r.ls[r.ocultas[r.llenas]];
         const t = r.teclas.find(x => !x.usada && x.l === l);
@@ -816,6 +954,47 @@ window.CerebritoJuegos = function crearJuegos({ $, esc, getJSON, estado, palabra
     terminarRonda(false);
   }
 
+  // Al empezar cada ronda del dictado: Cerebrito dice la palabra y el cursor queda listo para escribir
+  function alEmpezarRonda() {
+    if (partida?.juego !== 'dictado') return;
+    $('#jg-escribe', contenedor())?.focus({ preventScroll: true });
+    const r = ronda();
+    setTimeout(() => { if (partida && ronda() === r && !partida.respondida) hablar?.(r.palabra.palabra, 'es-ES'); }, 350);
+  }
+
+  // ---------- Dictado: comprobar lo que escribió ----------
+  function comprobarDictado(texto) {
+    const r = ronda();
+    if (partida.respondida) return;
+    const escrito = String(texto).trim().toLowerCase().replace(/\s+/g, ' ');
+    if (!escrito) { toast('✏️ Escribe la palabra que escuchaste.'); return; }
+    r.intento = texto;
+    const correcta = r.palabra.palabra.toLowerCase();
+    if (escrito === correcta) return terminarRonda(true, r.intentos === 0 ? XP_ACIERTO : 5);
+    const soloTildes = baseTexto(escrito) === baseTexto(correcta);
+    if (soloTildes && !r.tildes) {
+      r.notaTilde = true;   // en los primeros niveles vale, pero le enseñamos cómo se escribe
+      return terminarRonda(true, r.intentos === 0 ? XP_ACIERTO : 5);
+    }
+    r.intentos++;
+    if (r.intentos >= 2) return terminarRonda(false);
+    pintar({ enfocar: false });
+    sacudir();
+    toast(soloTildes ? '✍️ ¡Casi! Revisa las tildes.' : '🔁 Esa no es. Escucha otra vez e inténtalo.');
+    const campo = $('#jg-escribe', contenedor());
+    if (campo) { campo.focus(); campo.select(); }
+  }
+
+  function insertarLetra(l) {
+    const campo = $('#jg-escribe', contenedor());
+    if (!campo || campo.disabled) return;
+    const ini = campo.selectionStart ?? campo.value.length;
+    const fin = campo.selectionEnd ?? campo.value.length;
+    campo.value = campo.value.slice(0, ini) + l + campo.value.slice(fin);
+    campo.focus();
+    campo.setSelectionRange(ini + l.length, ini + l.length);
+  }
+
   // ---------- Siguiente y final ----------
   function siguiente() {
     if (partida.i < partida.rondas.length - 1) {
@@ -823,6 +1002,7 @@ window.CerebritoJuegos = function crearJuegos({ $, esc, getJSON, estado, palabra
       partida.respondida = false;
       pintar({ enfocar: false });
       $('.jg-juego', contenedor())?.scrollIntoView({ block: 'nearest' });
+      alEmpezarRonda();
       return;
     }
     final();
@@ -899,6 +1079,7 @@ window.CerebritoJuegos = function crearJuegos({ $, esc, getJSON, estado, palabra
     const d = b.dataset;
     if (d.verPalabra) return abrirPalabra?.(d.verPalabra);   // ventana encima: la partida sigue igual
     if (d.verPais) return abrirPais?.(d.verPais);
+    if (d.insertar) return insertarLetra(d.insertar);
     if (d.juego) return empezar(d.juego);
     if (d.camino) return mostrarCamino(d.camino);
     if (d.jugar) return tocarNivel(d.jugar, Number(d.nivel));
@@ -916,6 +1097,13 @@ window.CerebritoJuegos = function crearJuegos({ $, esc, getJSON, estado, palabra
   });
 
   // En el ahorcado también se puede jugar con el teclado físico
+  // Dictado: Enter o el botón "Comprobar"
+  document.addEventListener('submit', e => {
+    if (!e.target.matches?.('form[data-dictado]') || !partida) return;
+    e.preventDefault();
+    comprobarDictado($('#jg-escribe', contenedor())?.value || '');
+  });
+
   document.addEventListener('keydown', e => {
     if (!partida || partida.juego !== 'ahorcado' || partida.respondida || e.ctrlKey || e.metaKey || e.altKey) return;
     if (!contenedor()?.offsetParent || /input|textarea|select/i.test(e.target.tagName)) return;

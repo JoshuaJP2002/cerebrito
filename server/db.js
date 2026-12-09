@@ -196,13 +196,13 @@ export async function abrirBaseDeDatos({ url = 'file:cerebrito.db', authToken } 
     /** Palabras al azar para los juegos: solo aptas para niños y de una sola palabra. */
     async paraJuegos({ n = 10, min = 3, max = 12 } = {}) {
       const filas = await todos(
-        `SELECT palabra, emoji, tipo, silabas, simple, sinonimos FROM palabras
+        `SELECT palabra, emoji, tipo, silabas, simple, sinonimos, traducciones FROM palabras
          WHERE apta_ninos = 1 AND simple <> '' AND instr(palabra, ' ') = 0 AND instr(palabra, '-') = 0
            AND length(palabra) BETWEEN ? AND ?
          ORDER BY random() LIMIT ?`, [min, max, n]);
       return filas.map(f => ({
         palabra: f.palabra, emoji: f.emoji, tipo: f.tipo, silabas: f.silabas,
-        simple: f.simple, sinonimos: JSON.parse(f.sinonimos)
+        simple: f.simple, sinonimos: JSON.parse(f.sinonimos), traducciones: JSON.parse(f.traducciones)
       }));
     },
 
