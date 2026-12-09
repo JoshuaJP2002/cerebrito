@@ -479,6 +479,7 @@
     const dlg = ventana();
     const cuerpo = $('.ventana-cuerpo', dlg);
     if (!dlg.open) ventanaHistorial = [];
+    $('#ventana-titulo', dlg).textContent = '📖 Diccionario';
     if (desdeSinonimo && ventanaPalabra) ventanaHistorial.push(ventanaPalabra.palabra);
     const atras = $('[data-ventana-atras]', dlg);
     atras.hidden = !ventanaHistorial.length;
@@ -495,6 +496,23 @@
       ventanaPalabra = null;
       cuerpo.innerHTML = `<p class="empty">${esc(c.mensaje || 'No pudimos cargar esta palabra. Intenta de nuevo.')}</p>`;
     }
+    cuerpo.scrollTop = 0;
+  }
+
+  // Ficha corta de un país en la misma ventana (desde el juego de banderas)
+  async function abrirPais(codigo) {
+    const dlg = ventana();
+    const cuerpo = $('.ventana-cuerpo', dlg);
+    ventanaPalabra = null;
+    ventanaHistorial = [];
+    $('[data-ventana-atras]', dlg).hidden = true;
+    $('#ventana-titulo', dlg).textContent = '🌎 Conoce el país';
+    cuerpo.innerHTML = `<div class="loading">${mascota('pensando', 'Buscando el país<span class="dots"></span>')}</div>`;
+    if (!dlg.open) dlg.showModal();
+    detenerAudio();
+    const html = await paises?.fichaCorta(codigo);
+    if (!dlg.open) return;
+    cuerpo.innerHTML = html || '<p class="empty">No pudimos cargar este país. Intenta de nuevo.</p>';
     cuerpo.scrollTop = 0;
   }
 
@@ -843,6 +861,24 @@
 
   document.addEventListener('click', e => {
     if (e.target.closest('[data-cerrar-ventana]')) { $('#ventana-palabra')?.close(); return; }
+    // "Ver todo sobre el país": primero avisa que se sale del juego
+    const salir = e.target.closest('[data-salir-pais], [data-cancelar-salir], [data-ir-pais]');
+    if (salir) {
+      const caja = salir.closest('.pais-corto-mas');
+      const aviso = $('.aviso-salir', caja);
+      const boton = $('[data-salir-pais]', caja);
+      if (salir.dataset.irPais) {
+        $('#ventana-palabra')?.close();
+        location.hash = `#/pais/${salir.dataset.irPais}`;
+      } else if (salir.hasAttribute('data-salir-pais')) {
+        aviso.hidden = false; boton.hidden = true;
+        $('[data-cancelar-salir]', aviso).focus();
+      } else {
+        aviso.hidden = true; boton.hidden = false;
+        boton.focus();
+      }
+      return;
+    }
     if (e.target.closest('[data-ventana-atras]')) {
       const anterior = ventanaHistorial.pop();
       if (anterior) { ventanaPalabra = null; abrirPalabra(anterior); }
@@ -932,7 +968,7 @@
 
   // ---------- Módulo de juegos (public/js/juegos.js) ----------
   const juegos = window.CerebritoJuegos
-    ? window.CerebritoJuegos({ $, esc, getJSON, estado: () => state, palabrasLocales: () => LOCAL_WORDS, apiBase: API_BASE, confeti, toast, abrirPalabra })
+    ? window.CerebritoJuegos({ $, esc, getJSON, estado: () => state, palabrasLocales: () => LOCAL_WORDS, apiBase: API_BASE, confeti, toast, abrirPalabra, abrirPais })
     : null;
   // Tocar "Juegos" estando ya en un juego vuelve a la lista (la dirección no cambia)
   document.addEventListener('click', e => {

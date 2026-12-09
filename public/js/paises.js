@@ -384,5 +384,51 @@ window.CerebritoPaises = function crearPaises(h) {
     }
   });
 
-  return { mostrarLista, mostrarPais, renderPais, sugerirPaises, cargarLista };
+  // Ficha corta de un país para mostrar en una ventana (por ejemplo, desde los juegos)
+  async function fichaCorta(codigo) {
+    let r;
+    try { r = await getJSON(`/api/paises/${encodeURIComponent(codigo)}`); } catch { return null; }
+    if (!r.ok || !r.body?.pais) return null;
+    const p = r.body.pais;
+    const c = r.body.contenido;
+    const oraciones = (t, n) => String(t || '').split(/(?<=[.!?])\s+/).slice(0, n).join(' ');
+    const resumen = oraciones(c?.resumen?.simple, 2);
+    const curiosidad = c?.curiosidades?.[0];
+    const datos = [
+      ['🏛️', 'Capital', esc(p.capital || '—')],
+      ['👥', 'Población', p.poblacion ? numero(p.poblacion) : 'Sin dato oficial'],
+      ['🗣️', p.idiomas.length > 1 ? 'Idiomas' : 'Idioma', esc(p.idiomas.slice(0, 2).join(', ') || '—')],
+      ['💰', 'Moneda', esc(p.monedas[0]?.nombre || '—')]
+    ];
+    return `
+      <article class="word-card pais-corto">
+        <header class="pais-hero">
+          ${imgBandera(p, 'flag-hero')}
+          <div class="pais-hero-texto">
+            <p class="pais-region">${esc(p.continente)} · ${esc(p.subregion)}</p>
+            <h2>${esc(p.nombre)}</h2>
+          </div>
+        </header>
+        <div class="datos-grid">
+          ${datos.map(([icono, nombre, valor]) => `
+            <div class="dato"><span class="dato-icono" aria-hidden="true">${icono}</span>
+              <span class="dato-nombre">${nombre}</span><span class="dato-valor">${valor}</span></div>`).join('')}
+        </div>
+        ${resumen ? `<div class="def def-kids"><h3>📖 En pocas palabras</h3><p>${esc(resumen)}</p></div>` : ''}
+        ${curiosidad ? `<ul class="curiosidades"><li>${esc(curiosidad)}</li></ul>` : ''}
+        <div class="pais-corto-mas">
+          <p>¿Quieres conocer más sobre <strong>${esc(p.nombre)}</strong>? Historia, geografía, cultura y su mapa.</p>
+          <button type="button" class="btn-soft" data-salir-pais>🌎 Ver todo sobre ${esc(p.nombre)} →</button>
+          <div class="aviso-salir" role="alert" hidden>
+            <p>⚠️ <strong>Si sales ahora, saldrás del juego</strong> y perderás esta partida.</p>
+            <div class="aviso-salir-botones">
+              <button type="button" class="btn-primary" data-ir-pais="${esc(p.codigo)}">Sí, ir al país</button>
+              <button type="button" class="btn-soft" data-cancelar-salir>Seguir jugando</button>
+            </div>
+          </div>
+        </div>
+      </article>`;
+  }
+
+  return { mostrarLista, mostrarPais, renderPais, sugerirPaises, cargarLista, fichaCorta };
 };

@@ -6,11 +6,14 @@
      este dispositivo; cuando haya cuentas se guardarán en el servidor).
    - Algunos juegos son Premium (ver PLAN y JUEGOS abajo).
    ========================================================= */
-window.CerebritoJuegos = function crearJuegos({ $, esc, getJSON, estado, palabrasLocales, apiBase = '', confeti = () => {}, toast = () => {}, abrirPalabra = null }) {
+window.CerebritoJuegos = function crearJuegos({ $, esc, getJSON, estado, palabrasLocales, apiBase = '', confeti = () => {}, toast = () => {}, abrirPalabra = null, abrirPais = null }) {
 
   // ---------- Configuración ----------
   // Cuando existan las cuentas, "premium" vendrá del servidor según el usuario.
-  const PLAN = { premium: false };
+  // MODO PRUEBA: en tu computadora (npm run dev → localhost) todo el Premium está desbloqueado
+  // para poder probarlo. En la página publicada sigue bloqueado.
+  const EN_MI_COMPU = ['localhost', '127.0.0.1', '[::1]'].includes(globalThis.location?.hostname);
+  const PLAN = { premium: EN_MI_COMPU };
   const RONDAS = 8;          // preguntas por partida (el ahorcado usa 5 palabras)
   const XP_ACIERTO = 10;
   const XP_FINAL = 20;       // por terminar una partida
@@ -664,7 +667,9 @@ window.CerebritoJuegos = function crearJuegos({ $, esc, getJSON, estado, palabra
     const bien = r.resultado;
     const frasesBien = ['¡Muy bien!', '¡Excelente!', '¡Eso es!', '¡Genial!', '¡Lo lograste!'];
     const detalle = r.pais
-      ? `Es <strong>${esc(r.pais.nombre)}</strong>. <a href="#/pais/${esc(r.pais.codigo)}" target="_blank" rel="noopener">Conoce este país ↗<span class="sr-only"> (se abre en otra pestaña)</span></a>`
+      ? `Es <strong>${esc(r.pais.nombre)}</strong>. ${abrirPais
+        ? `<button type="button" class="jg-ver-palabra" data-ver-pais="${esc(r.pais.codigo)}">🌎 Conoce este país</button>`
+        : `<a href="#/pais/${esc(r.pais.codigo)}" target="_blank" rel="noopener">Conoce este país ↗<span class="sr-only"> (se abre en otra pestaña)</span></a>`}`
       : `<strong>${esc(r.palabra.palabra)}</strong>: ${esc(r.palabra.simple)} ${abrirPalabra
         ? `<button type="button" class="jg-ver-palabra" data-ver-palabra="${esc(r.palabra.palabra)}">📖 Ver en el diccionario</button>`
         : `<a href="#/palabra/${encodeURIComponent(r.palabra.palabra)}">Ver en el diccionario →</a>`}`;
@@ -893,6 +898,7 @@ window.CerebritoJuegos = function crearJuegos({ $, esc, getJSON, estado, palabra
     if (!b || b.disabled) return;
     const d = b.dataset;
     if (d.verPalabra) return abrirPalabra?.(d.verPalabra);   // ventana encima: la partida sigue igual
+    if (d.verPais) return abrirPais?.(d.verPais);
     if (d.juego) return empezar(d.juego);
     if (d.camino) return mostrarCamino(d.camino);
     if (d.jugar) return tocarNivel(d.jugar, Number(d.nivel));
