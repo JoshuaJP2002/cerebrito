@@ -431,13 +431,6 @@
   }
 
   // "papa" y "papá" son palabras distintas: se avisa y se puede pasar a la otra
-  function variantesBlock(variantes) {
-    return variantes && variantes.length
-      ? `<p class="variantes"><span>✍️ Ojo con la tilde, también existe:</span>${variantes.map(v =>
-          `<button type="button" class="pill sinonimo" data-forzar="${esc(v.palabra)}">${esc(v.emoji)} ${esc(v.palabra)}</button>`).join('')}</p>`
-      : '';
-  }
-
   // "papa" → se mostró "papá": se avisa y se ofrece buscar la palabra tal cual se escribió
   function avisoTildeBlock(aviso, w) {
     if (!aviso || !aviso.escrita) return '';
@@ -471,7 +464,6 @@
           </div>
         </header>
         ${avisoTildeBlock(aviso, w)}
-        ${variantesBlock(variantes)}
         <div class="defs ${kids && adults ? 'two' : ''}">
           ${kids ? definitionBlock('kids', w.simple, w.ejemploSimple, w) : ''}
           ${adults ? definitionBlock('adults', w.adulto, w.ejemploAdulto, w) : ''}
