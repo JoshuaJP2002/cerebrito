@@ -1177,3 +1177,9 @@ html:has(.ventana[open]) { overflow: hidden; }
 .variantes { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; margin: -.5rem 0 1.1rem; padding: .55rem .8rem; border-radius: var(--radius-sm); background: #FFF8D6; font-weight: 700; }
 .variantes > span { font-size: .92rem; }
 
+
+/* "papa" → se mostró "papá" */
+.aviso-tilde {
+  display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .6rem; margin: 0 0 1rem;
+  padding: .65rem .9rem; border-radius: 14px; background: #FFF6D6; border: 2px dashed #F2CF63; font-weight: 600;
+}

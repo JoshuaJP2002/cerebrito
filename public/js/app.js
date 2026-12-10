@@ -214,7 +214,7 @@
           const r = await getJSON(`/api/palabras/${encodeURIComponent(q)}${forzar ? '?forzar=1' : ''}`);
           if (r.ok) {
             if (r.body.nueva) state.total++;
-            return { tipo: 'ok', palabra: r.body.palabra, nueva: r.body.nueva, variantes: r.body.variantes || [] };
+            return { tipo: 'ok', palabra: r.body.palabra, nueva: r.body.nueva, variantes: r.body.variantes || [], aviso: r.body.aviso || null };
           }
           const b = r.body || {};
           const tipo = ['quizas', 'no-existe', 'sin-ia', 'limite-diario'].includes(b.error)
@@ -438,7 +438,17 @@
       : '';
   }
 
-  function wordCard(w, badge = '', variantes = []) {
+  // "papa" → se mostró "papá": se avisa y se ofrece buscar la palabra tal cual se escribió
+  function avisoTildeBlock(aviso, w) {
+    if (!aviso || !aviso.escrita) return '';
+    if (aviso.tipo === 'no-existe-sin-tilde') {
+      return `<p class="aviso-tilde"><span>✍️ «${esc(aviso.escrita)}» sin tilde no existe en español: se escribe <strong>${esc(w.palabra)}</strong>.</span></p>`;
+    }
+    return `<p class="aviso-tilde"><span>🤔 Escribiste <strong>«${esc(aviso.escrita)}»</strong> sin tilde y te mostramos <strong>${esc(w.palabra)}</strong>.</span>
+      <button type="button" class="pill sinonimo" data-forzar="${esc(aviso.escrita)}">🔎 Buscar «${esc(aviso.escrita)}» tal cual</button></p>`;
+  }
+
+  function wordCard(w, badge = '', variantes = [], aviso = null) {
     const kids = state.level !== 'adults';
     const adults = state.level !== 'kids';
     const synonyms = w.sinonimos && w.sinonimos.length
@@ -460,6 +470,7 @@
             <button class="icon-btn" data-share="${esc(w.palabra)}" aria-label="Copiar enlace de esta palabra">🔗</button>
           </div>
         </header>
+        ${avisoTildeBlock(aviso, w)}
         ${variantesBlock(variantes)}
         <div class="defs ${kids && adults ? 'two' : ''}">
           ${kids ? definitionBlock('kids', w.simple, w.ejemploSimple, w) : ''}
@@ -516,7 +527,7 @@
     if (!dlg.open) return;
     if (c.tipo === 'ok') {
       ventanaPalabra = c.palabra;
-      cuerpo.innerHTML = wordCard(c.palabra, '', c.variantes);
+      cuerpo.innerHTML = wordCard(c.palabra, '', c.variantes, c.aviso);
     } else {
       ventanaPalabra = null;
       cuerpo.innerHTML = `<p class="empty">${esc(c.mensaje || 'No pudimos cargar esta palabra. Intenta de nuevo.')}</p>`;
@@ -636,7 +647,7 @@
     } else if (c.type === 'word') {
       els.result.innerHTML = (c.nueva
         ? mascota('celebrando', '¡Descubriste una palabra nueva! Ya la guardé en el diccionario 🎉')
-        : '') + wordCard(c.word, c.nueva ? '🆕 ¡Palabra nueva en el diccionario!' : '', c.variantes);
+        : '') + wordCard(c.word, c.nueva ? '🆕 ¡Palabra nueva en el diccionario!' : '', c.variantes, c.aviso);
       if (c.nueva && !c.celebrada) { c.celebrada = true; confeti(); }
     }
     else if (c.type === 'missing') els.result.innerHTML = missingCard(c);
@@ -663,7 +674,7 @@
     if (id !== busquedaActual) return; // el usuario ya buscó otra cosa
 
     if (r.tipo === 'ok') {
-      state.current = { type: 'word', word: r.palabra, nueva: r.nueva, variantes: r.variantes || [] };
+      state.current = { type: 'word', word: r.palabra, nueva: r.nueva, variantes: r.variantes || [], aviso: r.aviso || null };
       addRecent(r.palabra.palabra);
       renderResult();
       renderMode();

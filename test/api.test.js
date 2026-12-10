@@ -342,6 +342,37 @@ describe('palabras que solo cambian por la tilde (papa / papá)', () => {
     } finally { ctx.server.close(); ctx.db.cerrar(); }
   });
 
+  test('si solo existe papá, buscar "papa" avisa y ofrece buscarla tal cual', async () => {
+    const ctx = await iniciar();
+    try {
+      await ctx.get(`/palabras/${encodeURIComponent('papá')}`);           // la IA crea papá
+      const r = await ctx.get('/palabras/papa');
+      assert.equal(r.body.palabra.palabra, 'papá');
+      assert.deepEqual(r.body.aviso, { tipo: 'sin-tilde', escrita: 'papa' });
+      assert.equal(ctx.ia.llamadas.length, 1, 'mostrar el aviso no gasta IA');
+
+      const tal = await ctx.get('/palabras/papa?forzar=1');              // botón "Buscar «papa» tal cual"
+      assert.equal(tal.body.palabra.palabra, 'papa');
+      assert.equal(tal.body.palabra.emoji, '🥔');
+      assert.deepEqual(tal.body.variantes.map(v => v.palabra), ['papá']);
+      assert.equal((await ctx.get('/palabras/papa')).body.aviso, undefined, 'ya existe: sin aviso');
+    } finally { ctx.server.close(); ctx.db.cerrar(); }
+  });
+
+  test('"arbol" tal cual no existe: se corrige a árbol y no vuelve a preguntar', async () => {
+    const ctx = await iniciar();
+    try {
+      assert.equal((await ctx.get('/palabras/arbol')).body.aviso.tipo, 'sin-tilde');
+      const tal = await ctx.get('/palabras/arbol?forzar=1');
+      assert.equal(tal.status, 200);
+      assert.equal(tal.body.palabra.palabra, 'árbol');
+      assert.deepEqual(tal.body.aviso, { tipo: 'no-existe-sin-tilde', escrita: 'arbol' });
+      const otraVez = await ctx.get('/palabras/arbol?forzar=1');
+      assert.equal(otraVez.body.aviso.tipo, 'no-existe-sin-tilde');
+      assert.equal(ctx.ia.llamadas.length, 1, 'la IA se consulta una sola vez');
+    } finally { ctx.server.close(); ctx.db.cerrar(); }
+  });
+
   test('migra una base vieja (clave sin tildes) y repetirla no cambia nada', async () => {
     const url = urlTemporal();
     const vieja = createClient({ url });

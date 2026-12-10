@@ -65,10 +65,11 @@ export function crearDiccionario({ db, generar = null, indice = null, maxDiarias
   }
 
   // Respuesta "ok" con las otras palabras que solo cambian por la tilde (papa ↔ papá)
-  async function responder(palabra) {
+  // aviso: { tipo: 'sin-tilde' | 'no-existe-sin-tilde', escrita } cuando se mostró otra palabra por la tilde
+  async function responder(palabra, aviso = null) {
     // El contador de consultas no debe frenar la respuesta: se actualiza en segundo plano
     db.sumarConsulta(palabra.id).catch(err => console.warn('[BD] No se pudo sumar la consulta:', err.message));
-    return { estado: 'ok', palabra, nueva: false, variantes: await db.variantes(palabra.palabra, palabra.id) };
+    return { estado: 'ok', palabra, nueva: false, variantes: await db.variantes(palabra.palabra, palabra.id), aviso };
   }
 
   async function obtener(termino, { forzar = false } = {}) {
@@ -83,7 +84,16 @@ export function crearDiccionario({ db, generar = null, indice = null, maxDiarias
     // 2) Misma palabra con otras tildes. Si escribió SIN tildes, es un descuido: "arbol" → "árbol".
     //    Si escribió una tilde a propósito ("papá") y solo existe "papa", se busca la suya (más abajo).
     const variantes = await db.variantes(termino);
-    if (variantes.length && !conTildes) return responder(variantes[0]);
+    if (variantes.length && !conTildes) {
+      // ¿Ya sabemos que la forma sin tilde no existe? ("arbol") → solo se corrige
+      if (await db.noEncontrada(clave)) return responder(variantes[0], { tipo: 'no-existe-sin-tilde', escrita: termino });
+      // Primera vez: se muestra la de tilde y se ofrece buscar la otra ("papa" de comer) sin gastar IA todavía
+      if (!forzar || !generar) return responder(variantes[0], generar ? { tipo: 'sin-tilde', escrita: termino } : null);
+      // La persona pidió buscarla tal cual: la IA decide si existe
+      if (!enCurso.has(clave)) enCurso.set(clave, generarYGuardar(termino, clave, clave).finally(() => enCurso.delete(clave)));
+      const r = await enCurso.get(clave);
+      return r.estado === 'no-existe' ? responder(variantes[0], { tipo: 'no-existe-sin-tilde', escrita: termino }) : r;
+    }
 
     // Plurales de palabras guardadas: se responde directo y se recuerda como alias (sin gastar en IA)
     for (const singular of singulares(clave)) {

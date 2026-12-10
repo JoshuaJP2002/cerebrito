@@ -130,7 +130,9 @@ export function crearApp({
           palabra: sinId(r.palabra),
           nueva: r.nueva,
           // Otras palabras que solo cambian por la tilde (papa ↔ papá)
-          variantes: (r.variantes || []).map(v => ({ palabra: v.palabra, emoji: v.emoji, tipo: v.tipo }))
+          variantes: (r.variantes || []).map(v => ({ palabra: v.palabra, emoji: v.emoji, tipo: v.tipo })),
+          // Se mostró otra palabra por la tilde: "papa" → "papá"
+          ...(r.aviso ? { aviso: r.aviso } : {})
         });
       case 'quizas':
         return res.status(404).json({ error: 'quizas', mensaje: '¿Quizás quisiste buscar otra palabra?', sugerencias: r.sugerencias });
