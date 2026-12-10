@@ -38,6 +38,11 @@ describe('cuentos', () => {
     });
   }
 
+  test('los primeros 11 cuentos son gratis y los nuevos son Premium', () => {
+    assert.ok(HISTORIAS.slice(0, 11).every(h => !h.premium));
+    assert.ok(HISTORIAS.slice(11).length > 0 && HISTORIAS.slice(11).every(h => h.premium === true));
+  });
+
   test('los clásicos dicen de dónde vienen y los originales son de Cerebrito', () => {
     for (const h of HISTORIAS) {
       if (h.tipo === 'original') assert.match(h.autor, /Cerebrito/);

@@ -164,3 +164,19 @@ html[data-tema="noche"] :is(.cu-seguir, .cu-pagina, .cu-volver, .cu-boton, .cu-f
 /* Noche: lo que va directo sobre el cielo oscuro se lee en claro */
 html[data-tema="noche"] :is(.cu-libro-info strong, .cu-barra-titulo strong, .cu-num) { color: #F3F0FF; }
 html[data-tema="noche"] :is(.cu-libro-info small, .cu-libro-resumen, .cu-barra-titulo small, .cu-nota) { color: #C9C3E6; }
+
+/* Premium */
+.cu-estante-titulo { font-family: var(--font-title); font-size: 1.4rem; margin: 2rem 0 .2rem; color: var(--text); }
+.cu-estante-nota { color: var(--muted); font-weight: 600; font-size: .9rem; }
+.cu-sello {
+  position: absolute; top: .55rem; right: .55rem; padding: .15rem .5rem; border-radius: 999px;
+  background: #FFE08A; color: #5A4300; font-weight: 800; font-size: .68rem; box-shadow: 0 2px 6px rgba(0, 0, 0, .15);
+}
+.cu-libro.bloqueado .cu-arte { filter: saturate(.6); }
+.cu-libro.bloqueado .cu-portada::after {
+  content: ''; position: absolute; inset: 0; background: rgba(255, 255, 255, .18); pointer-events: none;
+}
+.cu-candado { gap: .8rem; }
+.cu-candado h2 { font-family: var(--font-title); font-size: 1.6rem; }
+html[data-tema="noche"] .cu-estante-titulo { color: #F3F0FF; }
+html[data-tema="noche"] .cu-estante-nota { color: #C9C3E6; }

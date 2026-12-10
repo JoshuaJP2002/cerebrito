@@ -18,6 +18,12 @@ window.CerebritoCuentos = function crearCuentos(ctx) {
   ];
   const TIPOS = { clasico: '📜 Clásico', fabula: '🦊 Fábula', original: '🧠 Original' };
 
+  // Igual que en los juegos: cuando existan las cuentas, "premium" vendrá del servidor.
+  // Por ahora todo se desbloquea solo en tu computadora (localhost) para poder probarlo.
+  const EN_MI_COMPU = ['localhost', '127.0.0.1', '[::1]'].includes(globalThis.location?.hostname);
+  const PLAN = { premium: EN_MI_COMPU };
+  const bloqueado = h => Boolean(h.premium) && !PLAN.premium;
+
   const filtros = { edad: '', tipo: '' };
   let actual = null;            // { h, pagina }  pagina = paginas.length → final con preguntas
   let respuestas = [];
@@ -61,6 +67,7 @@ window.CerebritoCuentos = function crearCuentos(ctx) {
         </span>
         <span class="cu-portada-titulo">${esc(h.titulo)}</span>
         <span class="cu-portada-autor">${esc(h.autor)}</span>
+        ${h.premium ? `<span class="cu-sello">${bloqueado(h) ? '🔒' : '⭐'} Premium</span>` : ''}
       </div>`;
   }
 
@@ -72,7 +79,7 @@ window.CerebritoCuentos = function crearCuentos(ctx) {
     const progreso = leer();
     const lista = HISTORIAS.filter(h => (!filtros.edad || h.edad === filtros.edad) && (!filtros.tipo || h.tipo === filtros.tipo));
     const leyendo = HISTORIAS
-      .filter(h => progreso[h.id] && !progreso[h.id].leido && progreso[h.id].pagina > 0)
+      .filter(h => !bloqueado(h) && progreso[h.id] && !progreso[h.id].leido && progreso[h.id].pagina > 0)
       .sort((a, b) => progreso[b.id].fecha - progreso[a.id].fecha)[0];
     const leidos = HISTORIAS.filter(h => progreso[h.id]?.leido).length;
 
@@ -95,9 +102,21 @@ window.CerebritoCuentos = function crearCuentos(ctx) {
       <div class="cu-filtros" role="group" aria-label="Tipo de cuento">
         ${[['', '✨ Todos'], ...Object.entries(TIPOS)].map(([id, n]) => `<button type="button" class="chip${filtros.tipo === id ? ' on' : ''}" data-cu-tipo="${id}" aria-pressed="${filtros.tipo === id}">${n}</button>`).join('')}
       </div>
+      ${lista.length ? '' : '<p class="empty">No hay cuentos con estos filtros todavía.</p>'}
+      ${estante(lista.filter(h => !h.premium), '📚 Cuentos gratis', progreso)}
+      ${estante(lista.filter(h => h.premium), '⭐ Cuentos Premium', progreso,
+        PLAN.premium ? '' : 'Nuevas historias cada mes con Cerebrito Premium, muy pronto.')}
+      <p class="cu-nota">📜 Los cuentos clásicos son de dominio público y están contados con palabras de Cerebrito. Las historias originales son de Cerebrito.</p>`;
+  }
+
+  function estante(lista, titulo, progreso, nota = '') {
+    if (!lista.length) return '';
+    return `
+      <h2 class="cu-estante-titulo">${titulo}</h2>
+      ${nota ? `<p class="cu-estante-nota">${nota}</p>` : ''}
       <div class="cu-estante">
-        ${lista.length ? lista.map(h => `
-          <a class="cu-libro" href="#/cuento/${h.id}">
+        ${lista.map(h => `
+          <a class="cu-libro${bloqueado(h) ? ' bloqueado' : ''}" href="#/cuento/${h.id}">
             ${portada(h)}
             ${progreso[h.id]?.leido ? '<span class="cu-cinta">✅ Leído</span>' : ''}
             <span class="cu-libro-info">
@@ -105,15 +124,35 @@ window.CerebritoCuentos = function crearCuentos(ctx) {
               <small>${TIPOS[h.tipo]} · ${h.edad} años · ⏱️ ${minutos(h)} min</small>
               <span class="cu-libro-resumen">${esc(h.resumen)}</span>
             </span>
-          </a>`).join('') : `<p class="empty">No hay cuentos con estos filtros todavía.</p>`}
-      </div>
-      <p class="cu-nota">📜 Los cuentos clásicos son de dominio público y están contados con palabras de Cerebrito. Las historias originales son de Cerebrito.</p>`;
+          </a>`).join('')}
+      </div>`;
+  }
+
+  // Cuento Premium sin cuenta Premium: se muestra la portada y el resumen
+  function mostrarPremium(h) {
+    actual = null;
+    document.title = `${h.titulo} · Cerebrito`;
+    $('#cuentos').innerHTML = `
+      <div class="cu-lector tema-${h.color}">
+        <div class="cu-barra"><a class="cu-volver" href="#/cuentos">← Biblioteca</a></div>
+        <article class="cu-pagina cu-candado">
+          ${portada(h, { grande: true })}
+          <span class="jg-etiqueta premium">🔒 Premium</span>
+          <h2>${esc(h.titulo)}</h2>
+          <p class="cu-texto">${esc(h.resumen)}</p>
+          <p>Este cuento es parte de <strong>Cerebrito Premium</strong>, que muy pronto estará disponible.</p>
+          <p class="cu-ayuda">¿Eres niño o niña? Pídele ayuda a un adulto para desbloquearlo.</p>
+          <a class="cu-flecha principal" href="#/cuentos">📚 Ver los cuentos gratis</a>
+        </article>
+      </div>`;
+    window.scrollTo({ top: 0 });
   }
 
   // ---------- Lector ----------
   function abrir(id) {
     const h = HISTORIAS.find(x => x.id === id);
     if (!h) { location.hash = '#/cuentos'; return; }
+    if (bloqueado(h)) return mostrarPremium(h);
     const guardado = leer()[id];
     const pagina = guardado && !guardado.leido ? Math.min(guardado.pagina || 0, h.paginas.length - 1) : 0;
     actual = { h, pagina };
@@ -245,6 +284,6 @@ window.CerebritoCuentos = function crearCuentos(ctx) {
   return {
     mostrar: mostrarBiblioteca,
     abrir,
-    _interno: { textoPlano, palabrasNuevas, minutos, HISTORIAS }
+    _interno: { textoPlano, palabrasNuevas, minutos, HISTORIAS, PLAN }
   };
 };
