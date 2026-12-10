@@ -40,9 +40,9 @@ describe('juegos', () => {
     // Dictado: las tildes cuentan desde la sección 6; traductor: empieza solo con inglés y termina con 5 idiomas
     assert.equal(J.configNivel('dictado', 1).tildes, false);
     assert.equal(J.configNivel('dictado', J.TOTAL_NIVELES).tildes, true);
-    // Traductor: las primeras secciones son el curso de inglés y el resto, palabras solo en inglés
+    // Traductor: los 60 niveles son del curso de inglés
     assert.equal(J.configNivel('traductor', 1).curso, true);
-    assert.deepEqual([...J.configNivel('traductor', J.TOTAL_NIVELES).idiomas], ['en']);
+    assert.equal(J.configNivel('traductor', J.TOTAL_NIVELES).curso, true);
     // El primer nivel es fácil y el último difícil
     assert.equal(J.configNivel('completar', 1).ocultas, 1);
     assert.equal(J.configNivel('ahorcado', J.TOTAL_NIVELES).vidas, 4);
@@ -77,7 +77,7 @@ describe('juegos', () => {
   });
 
   test('el curso de inglés está bien armado', () => {
-    assert.ok(J.CURSO.length >= 10);
+    assert.equal(J.CURSO.length, 20);
     J.CURSO.forEach((sec, i) => {
       assert.ok(sec.titulo, `sección ${i + 1} sin título`);
       assert.ok(sec.vocab.length >= 6, `sección ${i + 1}: pocas palabras para armar opciones`);
@@ -89,7 +89,7 @@ describe('juegos', () => {
       for (const [en, es] of sec.ordenar) assert.ok(en.split(' ').length >= 2 && es, `sección ${i + 1}: ${en}`);
     });
     // El nivel 3 de cada sección del curso tiene 5 preguntas y usa los tipos más difíciles
-    for (let s = 0; s < 10; s++) {
+    for (let s = 0; s < 20; s++) {
       const cfg = J.configNivel('traductor', s * 3 + 1);
       assert.equal(cfg.seccion, s);
     }

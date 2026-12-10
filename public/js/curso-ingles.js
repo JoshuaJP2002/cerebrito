@@ -4,7 +4,7 @@
    - vocab:     [español, inglés, emoji]  → preguntas de elegir la traducción y de escuchar
    - completar: [frase con ___, opciones, correcta, traducción]
    - ordenar:   [frase en inglés, traducción]  → tocar las palabras en orden
-   Para agregar más secciones (11 a 20), copia el formato de abajo.
+   Para agregar o corregir frases, copia el formato de abajo.
    ========================================================= */
 window.CURSO_INGLES = [
   // ---------------- Etapa 1 · Primeras palabras ----------------
@@ -183,6 +183,207 @@ window.CURSO_INGLES = [
     ordenar: [
       ['There is a dog', 'Hay un perro'], ['There are two cats', 'Hay dos gatos'], ['Is there milk?', '¿Hay leche?'],
       ['There are many stars', 'Hay muchas estrellas']
+    ]
+  },
+  // ---------------- Etapa 3 · Acciones ----------------
+  {
+    titulo: 'Verbos del día a día',
+    vocab: [
+      ['comer', 'eat', '🍽️'], ['beber', 'drink', '🥤'], ['jugar', 'play', '⚽'], ['correr', 'run', '🏃'],
+      ['leer', 'read', '📖'], ['escribir', 'write', '✍️'], ['dormir', 'sleep', '😴'], ['cantar', 'sing', '🎤'],
+      ['bailar', 'dance', '💃'], ['nadar', 'swim', '🏊'], ['caminar', 'walk', '🚶'], ['dibujar', 'draw', '🎨'],
+      ['abrir', 'open', '📂'], ['cerrar', 'close', '🚪'], ['ayudar', 'help', '🤝'], ['aprender', 'learn', '🧠']
+    ],
+    completar: [
+      ['I ___ a book', ['read', 'eat', 'swim'], 'read', 'Leo un libro'],
+      ['We ___ soccer', ['play', 'drink', 'sleep'], 'play', 'Jugamos fútbol'],
+      ['Fish ___ in the water', ['swim', 'run', 'write'], 'swim', 'Los peces nadan en el agua'],
+      ['I ___ water', ['drink', 'draw', 'dance'], 'drink', 'Bebo agua']
+    ],
+    ordenar: [
+      ['I play soccer', 'Juego fútbol'], ['We eat rice', 'Comemos arroz'], ['They run fast', 'Ellos corren rápido'],
+      ['I read books', 'Leo libros'], ['Birds sing', 'Los pájaros cantan']
+    ]
+  },
+  {
+    titulo: 'Lo que hago siempre',
+    vocab: [
+      ['Yo juego', 'I play', '⚽'], ['Ella juega', 'She plays', '👧'], ['Él come', 'He eats', '🍽️'], ['Nosotros leemos', 'We read', '📚'],
+      ['Mi gato duerme mucho', 'My cat sleeps a lot', '🐱'], ['Ella no come carne', "She doesn't eat meat", '🥗'],
+      ['¿Tú juegas fútbol?', 'Do you play soccer?', '⚽'], ['Mi papá trabaja', 'My dad works', '👨‍💼'], ['Ellos viven aquí', 'They live here', '🏠']
+    ],
+    completar: [
+      ['She ___ soccer', ['plays', 'play', 'playing'], 'plays', 'Ella juega fútbol'],
+      ['They ___ books', ['read', 'reads', 'reading'], 'read', 'Ellos leen libros'],
+      ['He ___ milk', ['drinks', 'drink', 'drinking'], 'drinks', 'Él bebe leche'],
+      ['___ you play soccer?', ['Do', 'Does', 'Are'], 'Do', '¿Tú juegas fútbol?'],
+      ['She ___ eat meat', ["doesn't", "don't", "isn't"], "doesn't", 'Ella no come carne'],
+      ['My cat ___ a lot', ['sleeps', 'sleep', 'sleeping'], 'sleeps', 'Mi gato duerme mucho']
+    ],
+    ordenar: [
+      ['She plays soccer', 'Ella juega fútbol'], ['My dad works', 'Mi papá trabaja'], ['Do you play soccer?', '¿Tú juegas fútbol?'],
+      ['He drinks milk', 'Él bebe leche'], ['They live here', 'Ellos viven aquí']
+    ]
+  },
+  {
+    titulo: 'Lo que estoy haciendo',
+    vocab: [
+      ['Estoy comiendo', 'I am eating', '🍽️'], ['Ella está leyendo', 'She is reading', '📖'], ['Están corriendo', 'They are running', '🏃'],
+      ['Estamos jugando', 'We are playing', '🎲'], ['¿Qué estás haciendo?', 'What are you doing?', '🤔'],
+      ['El perro está durmiendo', 'The dog is sleeping', '🐶'], ['Está lloviendo', 'It is raining', '🌧️'], ['Él está cantando', 'He is singing', '🎤']
+    ],
+    completar: [
+      ['I am ___', ['eating', 'eat', 'eats'], 'eating', 'Estoy comiendo'],
+      ['She ___ reading', ['is', 'are', 'am'], 'is', 'Ella está leyendo'],
+      ['They are ___', ['running', 'run', 'runs'], 'running', 'Están corriendo'],
+      ['What ___ you doing?', ['are', 'is', 'do'], 'are', '¿Qué estás haciendo?'],
+      ['It is ___', ['raining', 'rain', 'rains'], 'raining', 'Está lloviendo']
+    ],
+    ordenar: [
+      ['I am eating', 'Estoy comiendo'], ['She is reading a book', 'Ella está leyendo un libro'], ['What are you doing?', '¿Qué estás haciendo?'],
+      ['The dog is sleeping', 'El perro está durmiendo'], ['We are playing', 'Estamos jugando']
+    ]
+  },
+  {
+    titulo: 'Mi rutina',
+    vocab: [
+      ['lunes', 'Monday', '📅'], ['martes', 'Tuesday', '📅'], ['miércoles', 'Wednesday', '📅'], ['jueves', 'Thursday', '📅'],
+      ['viernes', 'Friday', '📅'], ['sábado', 'Saturday', '🎉'], ['domingo', 'Sunday', '☀️'],
+      ['despertarse', 'wake up', '⏰'], ['desayunar', 'have breakfast', '🥣'], ['ir a la escuela', 'go to school', '🏫'],
+      ['hacer la tarea', 'do homework', '📝'], ['irse a dormir', 'go to bed', '🛏️'], ['hoy', 'today', '📆'], ['mañana', 'tomorrow', '➡️']
+    ],
+    completar: [
+      ['I wake ___ at seven', ['up', 'on', 'in'], 'up', 'Me despierto a las siete'],
+      ['I go ___ school', ['to', 'at', 'in'], 'to', 'Voy a la escuela'],
+      ['I ___ my homework', ['do', 'make', 'play'], 'do', 'Hago mi tarea'],
+      ['Today is ___', ['Friday', 'tomorrow', 'school'], 'Friday', 'Hoy es viernes'],
+      ['I go to bed at ___', ['night', 'Monday', 'breakfast'], 'night', 'Me voy a dormir en la noche']
+    ],
+    ordenar: [
+      ['I wake up at seven', 'Me despierto a las siete'], ['I go to school', 'Voy a la escuela'], ['I do my homework', 'Hago mi tarea'],
+      ['Today is Friday', 'Hoy es viernes'], ['I have breakfast', 'Desayuno']
+    ]
+  },
+  {
+    titulo: 'Puedo y me gusta',
+    vocab: [
+      ['Puedo nadar', 'I can swim', '🏊'], ['Ella puede correr', 'She can run', '🏃‍♀️'], ['No puedo volar', "I can't fly", '🙅'],
+      ['¿Puedes ayudarme?', 'Can you help me?', '🙋'], ['Me gusta el helado', 'I like ice cream', '🍦'],
+      ['No me gustan las arañas', "I don't like spiders", '🕷️'], ['A ella le gusta bailar', 'She likes to dance', '💃'],
+      ['¿Te gusta el fútbol?', 'Do you like soccer?', '⚽']
+    ],
+    completar: [
+      ['I ___ swim', ['can', 'cans', 'am'], 'can', 'Puedo nadar'],
+      ['Birds can ___', ['fly', 'flies', 'flying'], 'fly', 'Los pájaros pueden volar'],
+      ['I ___ like spiders', ["don't", "doesn't", 'not'], "don't", 'No me gustan las arañas'],
+      ['She ___ to dance', ['likes', 'like', 'liking'], 'likes', 'A ella le gusta bailar'],
+      ['___ you help me?', ['Can', 'Do', 'Are'], 'Can', '¿Puedes ayudarme?']
+    ],
+    ordenar: [
+      ['I can swim', 'Puedo nadar'], ['I like ice cream', 'Me gusta el helado'], ['Can you help me?', '¿Puedes ayudarme?'],
+      ['She likes to dance', 'A ella le gusta bailar'], ['Birds can fly', 'Los pájaros pueden volar']
+    ]
+  },
+
+  // ---------------- Etapa 4 · Nivel avanzado ----------------
+  {
+    titulo: 'Ayer era… (was / were)',
+    vocab: [
+      ['ayer', 'yesterday', '⏪'], ['Yo estaba cansado', 'I was tired', '😴'], ['Ella estaba feliz', 'She was happy', '😊'],
+      ['Estábamos en casa', 'We were at home', '🏠'], ['Ellos estaban en la escuela', 'They were at school', '🏫'],
+      ['Fue divertido', 'It was fun', '🎉'], ['¿Estabas triste?', 'Were you sad?', '😢'], ['No hacía frío', "It wasn't cold", '🌤️']
+    ],
+    completar: [
+      ['I ___ tired', ['was', 'were', 'am'], 'was', 'Yo estaba cansado'],
+      ['They ___ at school', ['were', 'was', 'is'], 'were', 'Ellos estaban en la escuela'],
+      ['It ___ fun', ['was', 'were', 'are'], 'was', 'Fue divertido'],
+      ['___ you sad?', ['Were', 'Was', 'Did'], 'Were', '¿Estabas triste?'],
+      ['We ___ at home yesterday', ['were', 'was', 'are'], 'were', 'Ayer estábamos en casa'],
+      ['It ___ cold', ["wasn't", "weren't", "isn't"], "wasn't", 'No hacía frío']
+    ],
+    ordenar: [
+      ['I was tired', 'Yo estaba cansado'], ['It was fun', 'Fue divertido'], ['Were you sad?', '¿Estabas triste?'],
+      ['We were at home yesterday', 'Ayer estábamos en casa']
+    ]
+  },
+  {
+    titulo: 'Lo que hice (pasado)',
+    vocab: [
+      ['Jugué fútbol', 'I played soccer', '⚽'], ['Vimos una película', 'We watched a movie', '🎬'], ['Ella fue a la playa', 'She went to the beach', '🏖️'],
+      ['Comí pizza', 'I ate pizza', '🍕'], ['Él escribió una carta', 'He wrote a letter', '✉️'], ['Corrimos rápido', 'We ran fast', '🏃'],
+      ['¿Qué hiciste ayer?', 'What did you do yesterday?', '🤔'], ['No fui a la escuela', "I didn't go to school", '🏠']
+    ],
+    completar: [
+      ['I ___ soccer yesterday', ['played', 'play', 'playing'], 'played', 'Ayer jugué fútbol'],
+      ['She ___ to the beach', ['went', 'goed', 'go'], 'went', 'Ella fue a la playa'],
+      ['We ___ pizza', ['ate', 'eated', 'eat'], 'ate', 'Comimos pizza'],
+      ['He ___ a letter', ['wrote', 'writed', 'write'], 'wrote', 'Él escribió una carta'],
+      ["I didn't ___ to school", ['go', 'went', 'goes'], 'go', 'No fui a la escuela'],
+      ['What ___ you do yesterday?', ['did', 'do', 'does'], 'did', '¿Qué hiciste ayer?']
+    ],
+    ordenar: [
+      ['I played soccer', 'Jugué fútbol'], ['We watched a movie', 'Vimos una película'], ['She went to the beach', 'Ella fue a la playa'],
+      ['What did you do yesterday?', '¿Qué hiciste ayer?']
+    ]
+  },
+  {
+    titulo: 'Comparar',
+    vocab: [
+      ['más grande', 'bigger', '🐘'], ['más pequeño', 'smaller', '🐜'], ['más alto', 'taller', '🦒'], ['más rápido', 'faster', '🐆'],
+      ['mejor', 'better', '👍'], ['peor', 'worse', '👎'], ['el más grande', 'the biggest', '🐋'], ['más bonito', 'more beautiful', '🌹'],
+      ['El elefante es más grande que el perro', 'The elephant is bigger than the dog', '🐘']
+    ],
+    completar: [
+      ['An elephant is ___ than a dog', ['bigger', 'big', 'biggest'], 'bigger', 'Un elefante es más grande que un perro'],
+      ['A cheetah is ___ than a turtle', ['faster', 'fast', 'fastest'], 'faster', 'El guepardo es más rápido que la tortuga'],
+      ['The whale is the ___ animal', ['biggest', 'bigger', 'big'], 'biggest', 'La ballena es el animal más grande'],
+      ['My drawing is ___ than yours', ['better', 'gooder', 'best'], 'better', 'Mi dibujo es mejor que el tuyo'],
+      ['This flower is ___ beautiful', ['more', 'most', 'much'], 'more', 'Esta flor es más bonita'],
+      ['I am ___ than my brother', ['taller', 'tall', 'tallest'], 'taller', 'Soy más alto que mi hermano']
+    ],
+    ordenar: [
+      ['The elephant is bigger than the dog', 'El elefante es más grande que el perro'], ['I am taller than my brother', 'Soy más alto que mi hermano'],
+      ['The whale is the biggest animal', 'La ballena es el animal más grande'], ['My drawing is better', 'Mi dibujo es mejor']
+    ]
+  },
+  {
+    titulo: 'Lo que haré (futuro)',
+    vocab: [
+      ['mañana', 'tomorrow', '📆'], ['Te ayudaré', 'I will help you', '🤝'], ['Lloverá mañana', 'It will rain tomorrow', '🌧️'],
+      ['Voy a viajar', 'I am going to travel', '✈️'], ['Ella va a cantar', 'She is going to sing', '🎤'],
+      ['¿Vendrás a mi fiesta?', 'Will you come to my party?', '🎉'], ['No llegaré tarde', "I won't be late", '⏰'], ['Vamos a jugar', 'We are going to play', '🎲']
+    ],
+    completar: [
+      ['I ___ help you', ['will', 'am', 'was'], 'will', 'Te ayudaré'],
+      ['It will ___ tomorrow', ['rain', 'rains', 'rained'], 'rain', 'Lloverá mañana'],
+      ['She is going ___ sing', ['to', 'for', 'at'], 'to', 'Ella va a cantar'],
+      ['___ you come to my party?', ['Will', 'Are', 'Did'], 'Will', '¿Vendrás a mi fiesta?'],
+      ['I ___ be late', ["won't", "willn't", "don't"], "won't", 'No llegaré tarde'],
+      ['We are ___ to play', ['going', 'go', 'went'], 'going', 'Vamos a jugar']
+    ],
+    ordenar: [
+      ['I will help you', 'Te ayudaré'], ['It will rain tomorrow', 'Lloverá mañana'], ['We are going to play', 'Vamos a jugar'],
+      ['Will you come to my party?', '¿Vendrás a mi fiesta?']
+    ]
+  },
+  {
+    titulo: 'Palabras trampa (falsos amigos)',
+    vocab: [
+      ['biblioteca', 'library', '📚'], ['librería', 'bookstore', '🏪'], ['avergonzado', 'embarrassed', '😳'], ['en realidad', 'actually', '💡'],
+      ['actual', 'current', '🕒'], ['alfombra', 'carpet', '🟥'], ['carpeta', 'folder', '📁'], ['éxito', 'success', '🏆'],
+      ['salida', 'exit', '🚪'], ['ropa', 'clothes', '👕'], ['cuerda', 'rope', '🪢'], ['recordar', 'remember', '🧠']
+    ],
+    completar: [
+      ['I read books at the ___', ['library', 'bookstore', 'carpet'], 'library', 'Leo libros en la biblioteca'],
+      ['The ___ is on the floor', ['carpet', 'folder', 'clothes'], 'carpet', 'La alfombra está en el piso'],
+      ['Follow the signs to the ___', ['exit', 'success', 'current'], 'exit', 'Sigue las señales hacia la salida'],
+      ['Our trip was a great ___', ['success', 'exit', 'rope'], 'success', 'Nuestro viaje fue un gran éxito'],
+      ['Put on your ___', ['clothes', 'ropes', 'carpet'], 'clothes', 'Ponte la ropa'],
+      ['I feel ___', ['embarrassed', 'current', 'library'], 'embarrassed', 'Me siento avergonzado']
+    ],
+    ordenar: [
+      ['I read books at the library', 'Leo libros en la biblioteca'], ['Our trip was a great success', 'Nuestro viaje fue un gran éxito'],
+      ['Put on your clothes', 'Ponte la ropa'], ['I remember you', 'Me acuerdo de ti']
     ]
   }
 ];
