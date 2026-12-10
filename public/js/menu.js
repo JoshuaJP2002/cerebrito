@@ -9,7 +9,7 @@
   const menu = document.getElementById('menu-principal');
   const barra = document.querySelector('.topbar');
   if (!boton || !menu || !barra) return;
-  const ANGOSTA = window.matchMedia('(max-width: 900px)');
+  const ANGOSTA = window.matchMedia('(max-width: 1100px)');
 
   const abierto = () => barra.classList.contains('menu-abierto');
 

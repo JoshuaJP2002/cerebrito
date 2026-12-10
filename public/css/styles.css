@@ -1212,10 +1212,10 @@ html:has(.ventana[open]) { overflow: hidden; }
 }
 
 /* =========================================================
-   Menú hamburguesa (pantallas de 900 px o menos)
+   Menú hamburguesa (pantallas de 1100 px o menos)
    ========================================================= */
 .menu-btn { display: none; }
-@media (max-width: 900px) {
+@media (max-width: 1100px) {
   .topbar { position: sticky; gap: .5rem; padding-inline: 1rem; }
   .brand-name { display: inline; font-size: 1.25rem; }
   .topbar-der { gap: .5rem; }
