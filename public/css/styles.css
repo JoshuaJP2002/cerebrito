@@ -989,6 +989,22 @@ button.jg-letra.llena:hover { background: var(--rosa); }
 .jg-escrito { font-family: var(--font-title); font-size: 1.15em; letter-spacing: .03em; }
 .jg-bandera.chica { width: min(150px, 45%); margin-bottom: .5rem; }
 
+/* Curso de inglés (Traductor veloz) */
+.jg-repaso { text-align: center; font-weight: 800; font-size: .8rem; color: #5A4BA8; }
+.jg-repaso { width: fit-content; margin: 0 auto .4rem; padding: .15rem .7rem; border-radius: 999px; background: var(--lila); }
+.jg-oir { display: inline-grid; vertical-align: middle; margin-left: .4rem; }
+.jg-escuchar-ingles { margin: .5rem 0 1.5rem; }
+.jg-frase { text-align: center; font-family: var(--font-title); font-weight: 600; font-size: clamp(1.6rem, 6vw, 2.3rem); margin: .4rem 0 .2rem; }
+.jg-hueco-frase { display: inline-block; min-width: 3.2rem; padding: 0 .5rem; border-bottom: 4px solid var(--rosa-fuerte); background: #FFF0F4; border-radius: 10px 10px 4px 4px; color: #B4416B; }
+.jg-opciones.fila { grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); max-width: 30rem; margin: 1rem auto 0; }
+.jg-opciones.fila .jg-opcion { text-align: center; font-weight: 800; font-size: 1.15rem; }
+.jg-frase-armada { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: .4rem; min-height: 3.6rem; margin: 1rem 0; padding: .6rem; border-radius: var(--radius-sm); border: 2px dashed var(--lila); }
+.jg-frase-vacia { color: var(--muted); font-weight: 700; }
+.jg-ficha-palabra { font-family: var(--font-title); font-weight: 600; font-size: 1.2rem; padding: .35rem .8rem; border-radius: 12px; }
+.jg-ficha-palabra.puesta { background: var(--menta); border: 2px solid var(--menta-fuerte); }
+button.jg-ficha-palabra.puesta:hover { background: var(--rosa); }
+.jg-teclado.palabras .jg-tecla { min-width: auto; padding: 0 1rem; }
+
 /* Globos del ahorcado */
 .jg-globos { position: relative; width: 230px; height: 200px; margin: 0 auto; }
 .jg-globo {

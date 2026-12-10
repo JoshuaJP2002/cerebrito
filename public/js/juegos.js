@@ -28,7 +28,7 @@ window.CerebritoJuegos = function crearJuegos({ $, esc, getJSON, estado, palabra
     { id: 'banderas', emoji: '🚩', nombre: '¿De qué país es?', desc: 'Mira la bandera y adivina el país.', premium: true, color: 'durazno', camino: true },
     { id: 'dictado', emoji: '🎧', nombre: 'Escucha y escribe', desc: 'Cerebrito dice una palabra y tú la escribes.', premium: true, color: 'cielo', camino: true },
     { id: 'capitales', emoji: '🏛️', nombre: 'Capitales del mundo', desc: 'Elige la capital de cada país.', premium: true, color: 'durazno', camino: true },
-    { id: 'traductor', emoji: '🌍', nombre: 'Traductor veloz', desc: '¿Cómo se dice en inglés y otros idiomas?', premium: true, color: 'menta', camino: true }
+    { id: 'traductor', emoji: '🌍', nombre: 'Traductor veloz', desc: 'Aprende inglés paso a paso: palabras, el verbo to be y frases.', premium: true, color: 'menta', camino: true }
   ];
 
   const IDIOMAS = {
@@ -99,11 +99,14 @@ window.CerebritoJuegos = function crearJuegos({ $, esc, getJSON, estado, palabra
       return { n: RONDAS_NIVEL, min, max: min + 1 + Math.round(t * 2), tildes: t >= 0.25 };
     }
     if (id === 'traductor') {
-      const idiomas = t < 0.3 ? ['en'] : t < 0.6 ? ['en', 'fr', 'pt'] : ['en', 'fr', 'pt', 'it', 'de'];
-      return { n: RONDAS_NIVEL, min: 3, max: 6 + Math.round(t * 6), opciones: t < 0.5 ? 3 : 4, idiomas };
+      // Secciones con curso de inglés (public/js/curso-ingles.js); el resto, palabras variadas solo en inglés
+      const seccion = Math.floor((nivel - 1) / NIVELES_POR_SECCION);
+      if (curso()[seccion]) return { n: RONDAS_NIVEL, curso: true, seccion, paso: (nivel - 1) % NIVELES_POR_SECCION, opciones: seccion < 5 ? 3 : 4 };
+      return { n: RONDAS_NIVEL, min: 3, max: 6 + Math.round(t * 6), opciones: 4, idiomas: ['en'] };
     }
     return {};
   }
+  const curso = () => globalThis.window?.CURSO_INGLES || [];
   const seccionDe = n => SECCIONES.find(s => s.niveles.includes(n));
   const nivelBloqueadoPremium = n => Boolean(seccionDe(n)?.premium) && !PLAN.premium;
   const estrellasPor = (aciertos, total) => {
@@ -331,7 +334,56 @@ window.CerebritoJuegos = function crearJuegos({ $, esc, getJSON, estado, palabra
     return ps.map(p => ({ palabra: p, tildes, intentos: 0, intento: '' }));
   }
 
-  async function rondasTraductor({ n = RONDAS, min = 3, max = 10, opciones = 4, idiomas = ['en'] } = {}) {
+  /**
+   * Rondas del curso de inglés. "paso" es el nivel dentro de la sección:
+   * 0 = elegir la traducción (con emoji) · 1 = al revés y escuchar · 2 = completar y ordenar frases + repaso
+   */
+  function rondasCurso({ n = RONDAS_NIVEL, seccion = 0, paso = 0, opciones = 3 }) {
+    const C = curso();
+    const sec = C[seccion];
+    if (!sec) return [];
+    const conVoz = Boolean(hablar) && 'speechSynthesis' in (globalThis.window || {});
+    const vocab = sec.vocab.map(([es, en, emoji]) => ({ es, en, emoji }));
+    const elegir = (item, pool, campo) => mezclar([item, ...mezclar(pool.filter(x => x[campo].toLowerCase() !== item[campo].toLowerCase())).slice(0, opciones - 1)])
+      .map(x => ({ texto: x[campo], ok: x === item }));
+    const deVocab = (modo, item, pool = vocab) => ({
+      modo, item, idioma: 'en', opciones: elegir(item, pool, modo === 'es-en' ? 'en' : 'es')
+    });
+    const completar = ([frase, ops, correcta, es]) => ({
+      modo: 'completar', item: { frase, correcta, es, en: frase.replace('___', correcta) }, idioma: 'en',
+      opciones: mezclar(ops).map(t => ({ texto: t, ok: t === correcta }))
+    });
+    const ordenar = ([en, es]) => {
+      const ls = en.split(' ');
+      let fichas = mezclar(ls.map((l, id) => ({ id, l })));
+      for (let k = 0; k < 5 && fichas.map(f => f.l).join(' ') === en; k++) fichas = mezclar(fichas);
+      return { modo: 'ordenar', item: { en, es }, idioma: 'en', ls, fichas, elegidas: [], errores: 0 };
+    };
+    const items = mezclar(vocab);
+    let rondas;
+    if (paso === 0) {
+      rondas = items.slice(0, n).map(it => deVocab('es-en', it));
+    } else if (paso === 1) {
+      const modos = ['es-en', 'en-es', 'en-es', conVoz ? 'escuchar' : 'en-es', conVoz ? 'escuchar' : 'en-es'];
+      rondas = items.slice(0, n).map((it, k) => deVocab(modos[k % modos.length], it));
+    } else {
+      const comp = mezclar(sec.completar || []).slice(0, 2).map(completar);
+      const ord = mezclar(sec.ordenar || []).slice(0, 2).map(ordenar);
+      const extra = comp.length ? [] : items.slice(0, 2).map(it => deVocab('en-es', it));
+      // Repaso: una pregunta de la sección anterior para no olvidar
+      const previa = C[seccion - 1];
+      const repaso = previa
+        ? [deVocab('es-en', azar(previa.vocab.map(([es, en, emoji]) => ({ es, en, emoji }))), previa.vocab.map(([es, en, emoji]) => ({ es, en, emoji })))]
+        : items.slice(2, 3).map(it => deVocab('es-en', it));
+      if (repaso[0]) repaso[0].repaso = true;
+      // El repaso de otra sección usa sus propias opciones (se arman con su vocabulario)
+      rondas = [...comp, ...extra, ...ord, ...repaso].slice(0, n);
+    }
+    return rondas;
+  }
+
+  async function rondasTraductor({ n = RONDAS, min = 3, max = 10, opciones = 4, idiomas = ['en'], curso: esCurso = false, seccion = 0, paso = 0 } = {}) {
+    if (esCurso) return rondasCurso({ n, seccion, paso, opciones });
     const limpia = t => String(t || '').trim();
     const ps = (await palabrasPara(Math.min(30, n + 15), min, max)).filter(p => p.traducciones);
     const rondas = [];
@@ -532,7 +584,7 @@ window.CerebritoJuegos = function crearJuegos({ $, esc, getJSON, estado, palabra
             <div class="jg-banner-texto">
               <p class="jg-seccion-num">Sección ${si + 1}</p>
               <h2>${esc(s.nombre)}</h2>
-              <p class="jg-seccion-desc">${esc(s.desc)}</p>
+              <p class="jg-seccion-desc">${id === 'traductor' && curso()[si] ? `🇬🇧 ${esc(curso()[si].titulo)}` : esc(s.desc)}</p>
             </div>
             <div class="jg-banner-avance">
               ${premium ? '<span class="jg-etiqueta premium">🔒 Premium</span>'
@@ -665,6 +717,46 @@ window.CerebritoJuegos = function crearJuegos({ $, esc, getJSON, estado, palabra
 
       case 'traductor': {
         const idioma = IDIOMAS[r.idioma];
+        const opcionesHTML = (lang, dos = true) => `
+        <div class="jg-opciones${dos ? ' dos' : ''}">
+          ${r.opciones.map((o, k) => `<button type="button" lang="${lang}" class="jg-opcion${partida.respondida ? (o.ok ? ' correcta' : r.elegida === k ? ' incorrecta' : '') : o.quitada ? ' quitada' : ''}"
+              data-opcion="${k}" ${partida.respondida || o.quitada ? 'disabled' : ''}>${esc(o.texto)}</button>`).join('')}
+        </div>`;
+        const repaso = r.repaso ? '<p class="jg-repaso">🔁 Repaso</p>' : '';
+        if (r.modo === 'es-en') return `${repaso}
+        <p class="jg-pregunta">¿Cómo se dice en <strong>inglés</strong>…</p>
+        <p class="jg-palabra">${r.item.emoji ? `<span aria-hidden="true">${esc(r.item.emoji)}</span> ` : ''}“${esc(r.item.es)}”</p>
+        ${opcionesHTML('en')}`;
+        if (r.modo === 'en-es') return `${repaso}
+        <p class="jg-pregunta">¿Qué significa en español…</p>
+        <p class="jg-palabra"><span lang="en">“${esc(r.item.en)}”</span>
+          <button type="button" class="icon-btn small jg-oir" data-speak="${esc(r.item.en)}" data-lang="en-US" aria-label="Escuchar en inglés">🔊</button></p>
+        ${opcionesHTML('es')}`;
+        if (r.modo === 'escuchar') return `
+        <p class="jg-pregunta">Escucha en inglés y elige qué significa</p>
+        <div class="jg-dictado jg-escuchar-ingles"><button type="button" class="jg-escuchar" data-speak="${esc(r.item.en)}" data-lang="en-US" aria-label="Escuchar en inglés">🔊</button></div>
+        ${opcionesHTML('es')}`;
+        if (r.modo === 'completar') return `
+        <p class="jg-pregunta">Completa la frase en inglés</p>
+        <p class="jg-frase" lang="en">${esc(r.item.frase).replace('___', `<span class="jg-hueco-frase">${partida.respondida ? esc(r.item.correcta) : '?'}</span>`)}</p>
+        <p class="jg-pista">📖 ${esc(r.item.es)}</p>
+        ${opcionesHTML('en', false).replace('class="jg-opciones"', 'class="jg-opciones fila"')}`;
+        if (r.modo === 'ordenar') {
+          const usadas = new Set(r.elegidas);
+          const armada = partida.respondida
+            ? r.ls.map(w => `<span class="jg-ficha-palabra puesta">${esc(w)}</span>`).join('')
+            : r.elegidas.length
+              ? r.elegidas.map((id, k) => `<button type="button" class="jg-ficha-palabra puesta" data-quitar="${k}" aria-label="Quitar ${esc(r.fichas.find(f => f.id === id).l)}">${esc(r.fichas.find(f => f.id === id).l)}</button>`).join('')
+              : '<span class="jg-frase-vacia">Toca las palabras en orden…</span>';
+          return `
+        <p class="jg-pregunta">Ordena las palabras en inglés</p>
+        <p class="jg-pista">📖 ${esc(r.item.es)}</p>
+        <p class="jg-frase-armada" lang="en">${armada}</p>
+        <div class="jg-teclado palabras" lang="en">
+          ${r.fichas.map(f => `<button type="button" class="jg-tecla jg-ficha-palabra" data-ficha="${f.id}" ${usadas.has(f.id) || partida.respondida ? 'disabled' : ''}>${esc(f.l)}</button>`).join('')}
+        </div>
+        ${partida.respondida ? '' : '<button type="button" class="btn-link" data-accion="borrar">↺ Empezar de nuevo esta frase</button>'}`;
+        }
         return `
         <p class="jg-pregunta">¿Cómo se dice en <strong>${idioma.nombre}</strong>…</p>
         <p class="jg-palabra"><span aria-hidden="true">${esc(r.palabra.emoji)}</span> ${esc(r.palabra.palabra)}?</p>
@@ -785,6 +877,9 @@ window.CerebritoJuegos = function crearJuegos({ $, esc, getJSON, estado, palabra
     const botonPalabra = r.palabra && abrirPalabra ? `<button type="button" class="jg-ver-palabra" data-ver-palabra="${esc(r.palabra.palabra)}">📖 Ver en el diccionario</button>` : '';
     const detalle = partida.juego === 'capitales'
       ? `La capital de <strong>${esc(r.pais.nombre)}</strong> es <strong>${esc(r.pais.capital)}</strong>. ${botonPais}`
+      : partida.juego === 'traductor' && r.modo
+      ? `<strong>${esc(r.item.es)}</strong> en inglés: <strong lang="en">${esc(r.item.en)}</strong>
+         <button type="button" class="jg-ver-palabra" data-speak="${esc(r.item.en)}" data-lang="en-US">🔊 Escuchar</button>`
       : partida.juego === 'traductor'
       ? `<strong>${esc(r.palabra.palabra)}</strong> en ${IDIOMAS[r.idioma].nombre} se dice <strong lang="${r.idioma}">${esc(r.opciones.find(o => o.ok).texto)}</strong>
          <button type="button" class="jg-ver-palabra" data-speak="${esc(r.opciones.find(o => o.ok).texto)}" data-lang="${IDIOMAS[r.idioma].voz}">🔊 Escuchar</button> ${botonPalabra}`
@@ -908,8 +1003,14 @@ window.CerebritoJuegos = function crearJuegos({ $, esc, getJSON, estado, palabra
         break;
       }
       case 'traductor':
-        azar(r.opciones.filter(o => !o.ok && !o.quitada)).quitada = true;
-        r.pista = 'Quitamos una opción que no era.';
+        if (r.modo === 'ordenar') {
+          const primera = r.fichas.find(f => f.l === r.ls[0]);
+          r.elegidas = primera ? [primera.id] : [];
+          r.pista = 'La primera palabra ya está en su lugar.';
+        } else {
+          azar(r.opciones.filter(o => !o.ok && !o.quitada)).quitada = true;
+          r.pista = 'Quitamos una opción que no era.';
+        }
         break;
       case 'dictado': {
         const p = r.palabra.palabra;
@@ -956,6 +1057,11 @@ window.CerebritoJuegos = function crearJuegos({ $, esc, getJSON, estado, palabra
 
   // Al empezar cada ronda del dictado: Cerebrito dice la palabra y el cursor queda listo para escribir
   function alEmpezarRonda() {
+    if (partida?.juego === 'traductor' && ronda()?.modo === 'escuchar') {
+      const r = ronda();
+      setTimeout(() => { if (partida && ronda() === r && !partida.respondida) hablar?.(r.item.en, 'en-US'); }, 350);
+      return;
+    }
     if (partida?.juego !== 'dictado') return;
     $('#jg-escribe', contenedor())?.focus({ preventScroll: true });
     const r = ronda();

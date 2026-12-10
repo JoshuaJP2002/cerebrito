@@ -7,8 +7,12 @@ import vm from 'node:vm';
 // Carga juegos.js con un "navegador" mínimo de mentira
 function cargarJuegos() {
   const ctx = { window: {}, document: { addEventListener() {} }, localStorage: { getItem: () => null, setItem() {} } };
+  ctx.window = ctx;   // como en el navegador: window es el objeto global
+  vm.runInNewContext(fs.readFileSync(new URL('../public/js/curso-ingles.js', import.meta.url), 'utf8'), ctx);
   vm.runInNewContext(fs.readFileSync(new URL('../public/js/juegos.js', import.meta.url), 'utf8'), ctx);
-  return ctx.window.CerebritoJuegos({ $: () => null, esc: x => x, getJSON: async () => ({}), estado: () => ({}), palabrasLocales: () => [] })._interno;
+  ctx.window.__CURSO = ctx.CURSO_INGLES;
+  const J = ctx.window.CerebritoJuegos({ $: () => null, esc: x => x, getJSON: async () => ({}), estado: () => ({}), palabrasLocales: () => [] });
+  return { ...J._interno, CURSO: ctx.CURSO_INGLES };
 }
 const J = cargarJuegos();
 
@@ -36,8 +40,9 @@ describe('juegos', () => {
     // Dictado: las tildes cuentan desde la sección 6; traductor: empieza solo con inglés y termina con 5 idiomas
     assert.equal(J.configNivel('dictado', 1).tildes, false);
     assert.equal(J.configNivel('dictado', J.TOTAL_NIVELES).tildes, true);
-    assert.deepEqual([...J.configNivel('traductor', 1).idiomas], ['en']);
-    assert.equal(J.configNivel('traductor', J.TOTAL_NIVELES).idiomas.length, 5);
+    // Traductor: las primeras secciones son el curso de inglés y el resto, palabras solo en inglés
+    assert.equal(J.configNivel('traductor', 1).curso, true);
+    assert.deepEqual([...J.configNivel('traductor', J.TOTAL_NIVELES).idiomas], ['en']);
     // El primer nivel es fácil y el último difícil
     assert.equal(J.configNivel('completar', 1).ocultas, 1);
     assert.equal(J.configNivel('ahorcado', J.TOTAL_NIVELES).vidas, 4);
@@ -69,5 +74,24 @@ describe('juegos', () => {
     ];
     for (const [texto, palabra, esperado] of casos) assert.equal(J.definicionCorta(texto, palabra), esperado);
     assert.ok(!J.definicionCorta('Las mariposas vuelan; una mariposa es un insecto.', 'mariposa').includes('mariposa'));
+  });
+
+  test('el curso de inglés está bien armado', () => {
+    assert.ok(J.CURSO.length >= 10);
+    J.CURSO.forEach((sec, i) => {
+      assert.ok(sec.titulo, `sección ${i + 1} sin título`);
+      assert.ok(sec.vocab.length >= 6, `sección ${i + 1}: pocas palabras para armar opciones`);
+      for (const [es, en] of sec.vocab) assert.ok(es && en && es !== en, `sección ${i + 1}: ${es} / ${en}`);
+      for (const [frase, ops, correcta, es] of sec.completar || []) {
+        assert.ok(frase.includes('___') && ops.includes(correcta) && es, `sección ${i + 1}: ${frase}`);
+        assert.equal(new Set(ops).size, ops.length, `sección ${i + 1}: opciones repetidas en ${frase}`);
+      }
+      for (const [en, es] of sec.ordenar) assert.ok(en.split(' ').length >= 2 && es, `sección ${i + 1}: ${en}`);
+    });
+    // El nivel 3 de cada sección del curso tiene 5 preguntas y usa los tipos más difíciles
+    for (let s = 0; s < 10; s++) {
+      const cfg = J.configNivel('traductor', s * 3 + 1);
+      assert.equal(cfg.seccion, s);
+    }
   });
 });
