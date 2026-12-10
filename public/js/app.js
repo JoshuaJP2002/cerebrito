@@ -1120,5 +1120,6 @@
     await Fuente.detectar();
     renderMode();
     route();
+    document.documentElement.classList.remove('cargando');
   })();
 })();

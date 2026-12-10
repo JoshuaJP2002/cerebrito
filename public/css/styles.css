@@ -1,3 +1,22 @@
+/* Letras (licencia SIL Open Font License, ver /fonts). Versión "variable": un solo archivo con todos los grosores. */
+@font-face {
+  font-family: 'Nunito'; font-style: normal; font-weight: 200 1000; font-display: swap;
+  src: url('../fonts/nunito.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'Fredoka'; font-style: normal; font-weight: 300 700; font-display: swap;
+  src: url('../fonts/fredoka.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+/* Mientras la app decide qué sección mostrar (ej. al abrir #/cuentos directo),
+   el contenido espera invisible: así no se ve el inicio y luego un "brinco".
+   Si algo falla, a los 2.5 s se muestra igual (sin depender de JavaScript). */
+main { min-height: calc(100vh - 4rem); }
+html.cargando main { visibility: hidden; animation: mostrar-igual 0s 2.5s forwards; }
+@keyframes mostrar-igual { to { visibility: visible; } }
+
 /* =========================================================
    Cerebrito — estilos
    Paleta pastel, mobile-first, responsive (celular, tablet, PC)

@@ -30,8 +30,8 @@ export function crearApp({
     contentSecurityPolicy: {
       directives: {
         'default-src': ["'self'"],
-        'style-src': ["'self'", 'https://fonts.googleapis.com'],
-        'font-src': ["'self'", 'https://fonts.gstatic.com'],
+        'style-src': ["'self'"],
+        'font-src': ["'self'"],                                   // las letras están en /fonts
         'img-src': ["'self'", 'data:'],
         'frame-src': ['https://www.openstreetmap.org'],          // mapa de cada país
         'connect-src': ["'self'", 'https://api.mymemory.translated.net']

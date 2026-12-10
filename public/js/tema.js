@@ -15,6 +15,10 @@
   const HORA_DIA = 7;     // 7:00 a. m.
   const raiz = document.documentElement;
 
+  // Si se abre una sección directo (#/cuentos, #/juegos…), el contenido espera invisible
+  // hasta que app.js la muestre: evita que primero se vea el inicio y luego "brinque".
+  if (/^#\/[a-z]/.test(location.hash)) raiz.classList.add('cargando');
+
   const esDeNoche = (fecha = new Date()) => {
     const h = fecha.getHours();
     return h >= HORA_NOCHE || h < HORA_DIA;
