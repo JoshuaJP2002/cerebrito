@@ -1202,3 +1202,11 @@ html:has(.ventana[open]) { overflow: hidden; }
   display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .6rem; margin: 0 0 1rem;
   padding: .65rem .9rem; border-radius: 14px; background: #FFF6D6; border: 2px dashed #F2CF63; font-weight: 600;
 }
+
+/* Con 7 secciones en el menú, en pantallas angostas los botones se aprietan un poco más */
+@media (max-width: 420px) {
+  .topbar { gap: .3rem; padding-inline: .5rem; }
+  .nav { gap: 0; }
+  .nav a { padding: .4rem .42rem; font-size: 1.02rem; }
+  .brand-icon .mascota-svg { width: 34px; height: 34px; }
+}
