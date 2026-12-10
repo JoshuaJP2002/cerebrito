@@ -5,6 +5,7 @@ import express from 'express';
 import helmet from 'helmet';
 import rateLimit from 'express-rate-limit';
 import { esTerminoValido, normalizar } from './utils.js';
+import { crearRutasAdmin } from './admin.js';
 import { listaPaises, paisPorCodigo, letraInicial, rectanguloMapa, CARPETA_BANDERAS } from './paises/datos.js';
 
 const CARPETA_PUBLICA = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
@@ -14,6 +15,8 @@ export function crearApp({
   db,
   diccionario,
   indice = null,
+  categorias = null,       // crearCategorias(): temas para Explorar
+  admin = null,            // { clave, generar } para el panel de administrador
   origenesPermitidos = [],
   confiarProxy = false,
   limites = { general: 120, busquedas: 30 }
@@ -75,6 +78,28 @@ export function crearApp({
   // Letras disponibles para Explorar
   api.get('/letras', async (req, res) => res.json(await db.letras()));
 
+  // Categorías (Explorar por temas). Solo cuentan las palabras que ya están en la base de datos.
+  const existentesDe = async id => {
+    const lista = categorias?.palabrasDe(id) ?? [];
+    return indice ? lista.filter(indice.tiene) : db.existentes(lista);
+  };
+
+  api.get('/categorias', async (req, res) => {
+    if (!categorias) return res.json([]);
+    const lista = await Promise.all(categorias.lista().map(async c => ({ ...c, total: (await existentesDe(c.id)).length })));
+    res.json(lista.filter(c => c.total > 0));
+  });
+
+  api.get('/categorias/:id', async (req, res) => {
+    const info = categorias?.info(String(req.params.id));
+    if (!info) return res.status(404).json({ error: 'categoria-no-existe', mensaje: 'Ese tema no existe.' });
+    const pagina = Math.max(1, parseInt(req.query.pagina, 10) || 1);
+    const limite = Math.min(60, Math.max(1, parseInt(req.query.limite, 10) || 24));
+    const todas = await existentesDe(info.id);
+    const palabras = await db.miniPorClaves(todas.slice((pagina - 1) * limite, pagina * limite));
+    res.json({ categoria: info, total: todas.length, pagina, paginas: Math.max(1, Math.ceil(todas.length / limite)), palabras });
+  });
+
   // Lista paginada: /api/palabras?letra=a&pagina=1&limite=24
   api.get('/palabras', async (req, res) => {
     const letra = String(req.query.letra ?? '');
@@ -101,7 +126,12 @@ export function crearApp({
 
     switch (r.estado) {
       case 'ok':
-        return res.json({ palabra: sinId(r.palabra), nueva: r.nueva });
+        return res.json({
+          palabra: sinId(r.palabra),
+          nueva: r.nueva,
+          // Otras palabras que solo cambian por la tilde (papa ↔ papá)
+          variantes: (r.variantes || []).map(v => ({ palabra: v.palabra, emoji: v.emoji, tipo: v.tipo }))
+        });
       case 'quizas':
         return res.status(404).json({ error: 'quizas', mensaje: '¿Quizás quisiste buscar otra palabra?', sugerencias: r.sugerencias });
       case 'no-existe':
@@ -186,6 +216,8 @@ export function crearApp({
   });
 
   api.use((req, res) => res.status(404).json({ error: 'ruta-no-encontrada' }));
+  // El panel va antes que el resto de la API (tiene su propia contraseña y límites)
+  app.use('/api/admin', crearRutasAdmin({ db, indice, generar: admin?.generar ?? null, clave: admin?.clave ?? '' }));
   app.use('/api', api);
 
   // Banderas (imágenes SVG del paquete flag-icons; cambian muy poco, se guardan 30 días en caché)

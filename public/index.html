@@ -79,10 +79,32 @@
         <h1>Explorar palabras</h1>
         <p class="hero-sub"><span id="word-count">0</span> palabras con definición para cada edad.</p>
       </div>
-      <div id="alphabet" class="alphabet" role="group" aria-label="Filtrar por letra"></div>
-      <div id="explore-grid" class="grid"></div>
-      <div class="more-wrap">
-        <button type="button" id="explore-more" class="btn-soft" hidden>⬇️ Cargar más palabras</button>
+      <nav class="explorar-modos" id="explorar-modos" aria-label="Cómo explorar">
+        <a href="#/explorar" data-modo="temas">📚 Por temas</a>
+        <a href="#/explorar/abc" data-modo="abc">🔤 De la A a la Z</a>
+      </nav>
+
+      <!-- Todos los temas -->
+      <div id="explorar-temas" hidden>
+        <div id="temas-grid" class="temas-grid"></div>
+      </div>
+
+      <!-- Un tema -->
+      <div id="explorar-tema" hidden>
+        <div id="tema-cabecera" class="tema-cabecera"></div>
+        <div id="tema-grid" class="grid"></div>
+        <div class="more-wrap">
+          <button type="button" id="tema-mas" class="btn-soft" hidden>⬇️ Cargar más palabras</button>
+        </div>
+      </div>
+
+      <!-- De la A a la Z -->
+      <div id="explorar-abc" hidden>
+        <div id="alphabet" class="alphabet" role="group" aria-label="Filtrar por letra"></div>
+        <div id="explore-grid" class="grid"></div>
+        <div class="more-wrap">
+          <button type="button" id="explore-more" class="btn-soft" hidden>⬇️ Cargar más palabras</button>
+        </div>
       </div>
     </section>
 
@@ -150,7 +172,7 @@
           <h2 id="footer-explora">Explora</h2>
           <ul>
             <li><a href="#/">🔎 Buscar palabras</a></li>
-            <li><a href="#/explorar">🧭 Explorar de la A a la Z</a></li>
+            <li><a href="#/explorar">🧭 Explorar por temas</a></li>
             <li><a href="#/paises">🌎 Países del mundo</a></li>
             <li><a href="#/juegos">🎮 Juegos de palabras</a></li>
             <li><a href="#/favoritos">💖 Mis favoritos</a></li>

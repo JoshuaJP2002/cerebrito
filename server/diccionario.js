@@ -6,7 +6,7 @@
 //   3. ¿Se parece mucho a una palabra guardada?        → "quizas" (sin gastar en IA)
 //      (se salta si el usuario pidió "buscar de todos modos")
 //   4. Se genera con IA, se valida y se guarda
-import { normalizar, levenshtein } from './utils.js';
+import { exacta, normalizar, levenshtein } from './utils.js';
 import { validarEntrada, sugerenciasDeIA } from './validacion.js';
 
 const unirSinRepetir = (...listas) => {
@@ -38,7 +38,7 @@ export function crearDiccionario({ db, generar = null, indice = null, maxDiarias
   // Las sugerencias de la IA se muestran con el emoji real si la palabra ya está guardada
   const aSugerencia = palabra => (indice && indice.buscar(palabra)) || { palabra, emoji: '🔎', tipo: '' };
 
-  async function generarYGuardar(termino, clave) {
+  async function generarYGuardar(termino, clave, claveNoEncontrada = clave) {
     if (dia !== hoy()) { dia = hoy(); usadas = 0; }
     if (usadas >= maxDiarias) return { estado: 'limite' };
     usadas++;
@@ -47,12 +47,12 @@ export function crearDiccionario({ db, generar = null, indice = null, maxDiarias
     const entrada = validarEntrada(crudo);
     if (!entrada) {
       const sugerencias = unirSinRepetir(await similares(clave), sugerenciasDeIA(crudo).map(aSugerencia)).slice(0, 5);
-      await db.marcarNoEncontrada(clave, sugerencias);
+      await db.marcarNoEncontrada(claveNoEncontrada, sugerencias);
       return { estado: 'no-existe', sugerencias };
     }
     const palabra = await db.guardar(entrada, 'ia', clave);
     if (indice) indice.agregar(palabra);
-    return { estado: 'ok', palabra, nueva: true };
+    return { estado: 'ok', palabra, nueva: true, variantes: await db.variantes(palabra.palabra, palabra.id) };
   }
 
   // Posibles singulares de un plural: perros → perro, flores → flor, lápices → lápiz
@@ -64,41 +64,59 @@ export function crearDiccionario({ db, generar = null, indice = null, maxDiarias
     return c;
   }
 
-  async function obtener(termino, { forzar = false } = {}) {
-    const clave = normalizar(termino);
+  // Respuesta "ok" con las otras palabras que solo cambian por la tilde (papa ↔ papá)
+  async function responder(palabra) {
+    // El contador de consultas no debe frenar la respuesta: se actualiza en segundo plano
+    db.sumarConsulta(palabra.id).catch(err => console.warn('[BD] No se pudo sumar la consulta:', err.message));
+    return { estado: 'ok', palabra, nueva: false, variantes: await db.variantes(palabra.palabra, palabra.id) };
+  }
 
-    const guardada = await db.buscar(clave);
-    if (guardada) {
-      // El contador de consultas no debe frenar la respuesta: se actualiza en segundo plano
-      db.sumarConsulta(guardada.id).catch(err => console.warn('[BD] No se pudo sumar la consulta:', err.message));
-      return { estado: 'ok', palabra: guardada, nueva: false };
-    }
+  async function obtener(termino, { forzar = false } = {}) {
+    const clave = normalizar(termino);          // sin tildes: "papa"
+    const escrita = exacta(termino);            // como la escribió: "papá"
+    const conTildes = escrita !== clave;        // ¿escribió alguna tilde a propósito?
+
+    // 1) La palabra exacta (o un alias como un plural ya conocido)
+    const guardada = await db.buscar(termino);
+    if (guardada) return responder(guardada);
+
+    // 2) Misma palabra con otras tildes. Si escribió SIN tildes, es un descuido: "arbol" → "árbol".
+    //    Si escribió una tilde a propósito ("papá") y solo existe "papa", se busca la suya (más abajo).
+    const variantes = await db.variantes(termino);
+    if (variantes.length && !conTildes) return responder(variantes[0]);
 
     // Plurales de palabras guardadas: se responde directo y se recuerda como alias (sin gastar en IA)
     for (const singular of singulares(clave)) {
-      const encontrada = await db.buscar(singular);
+      const encontrada = await db.buscar(singular) || (await db.variantes(singular))[0];
       if (encontrada) {
         await db.guardarAlias([[clave, encontrada.palabra]]);
         return { estado: 'ok', palabra: encontrada, nueva: false };
       }
     }
 
-    const noExiste = await db.noEncontrada(clave);
+    // Las palabras con tilde se recuerdan aparte: que "papá" no exista no dice nada de "papa"
+    const claveNE = conTildes ? escrita : clave;
+    const noExiste = await db.noEncontrada(claveNE);
     if (noExiste) {
+      if (variantes.length) return responder(variantes[0]);
       return { estado: 'no-existe', sugerencias: unirSinRepetir(noExiste.sugerencias, await similares(clave)).slice(0, 5) };
     }
 
-    if (!forzar) {
+    // "¿Quizás?" solo si no hay una variante con tildes (en ese caso la persona escribió la tilde a propósito)
+    if (!forzar && !variantes.length) {
       const cerca = await similares(clave);
       if (cerca.length) return { estado: 'quizas', sugerencias: cerca };
     }
 
-    if (!generar) return { estado: 'sin-ia', sugerencias: await similares(clave) };
-
-    if (!enCurso.has(clave)) {
-      enCurso.set(clave, generarYGuardar(termino, clave).finally(() => enCurso.delete(clave)));
+    if (!generar) {
+      if (variantes.length) return responder(variantes[0]);
+      return { estado: 'sin-ia', sugerencias: await similares(clave) };
     }
-    return enCurso.get(clave);
+
+    if (!enCurso.has(claveNE)) {
+      enCurso.set(claveNE, generarYGuardar(termino, clave, claveNE).finally(() => enCurso.delete(claveNE)));
+    }
+    return enCurso.get(claveNE);
   }
 
   return {

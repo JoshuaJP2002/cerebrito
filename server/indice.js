@@ -1,7 +1,7 @@
 // Índice en memoria de todas las palabras: permite sugerir mientras el usuario escribe
 // y encontrar palabras parecidas cuando escribe algo mal ("girafa" → "jirafa").
 // Se recarga cada cierto tiempo para incluir las palabras que agrega el llenador automático.
-import { normalizar, levenshtein } from './utils.js';
+import { normalizar, exacta, levenshtein } from './utils.js';
 
 const publico = e => ({ palabra: e.palabra, emoji: e.emoji, tipo: e.tipo });
 
@@ -9,23 +9,33 @@ const publico = e => ({ palabra: e.palabra, emoji: e.emoji, tipo: e.tipo });
 export const tolerancia = largo => (largo <= 4 ? 1 : largo <= 8 ? 2 : 3);
 
 export function crearIndice(db, { refrescarMs = 5 * 60_000 } = {}) {
+  // Cada entrada: { exacta: 'papá', clave: 'papa' (sin tildes, para comparar), palabra, emoji, tipo }
   let entradas = [];
-  let porClave = new Map();
+  let porExacta = new Map();
+  let porBase = new Map();
+  const indexar = e => {
+    porExacta.set(e.exacta, e);
+    if (!porBase.has(e.clave)) porBase.set(e.clave, e);
+  };
   let temporizador = null;
 
   async function recargar() {
     const filas = await db.indice();
-    entradas = filas.map(f => ({ clave: f.clave, palabra: f.palabra, emoji: f.emoji, tipo: f.tipo }));
-    porClave = new Map(entradas.map(e => [e.clave, e]));
+    entradas = filas.map(f => ({
+      exacta: f.exacta ?? exacta(f.palabra), clave: f.base ?? normalizar(f.palabra), palabra: f.palabra, emoji: f.emoji, tipo: f.tipo
+    }));
+    porExacta = new Map();
+    porBase = new Map();
+    entradas.forEach(indexar);
     return entradas.length;
   }
 
   function agregar(p) {
-    const clave = normalizar(p.palabra);
-    if (porClave.has(clave)) return;
-    const e = { clave, palabra: p.palabra, emoji: p.emoji, tipo: p.tipo };
+    const ex = exacta(p.palabra);
+    if (porExacta.has(ex)) return;
+    const e = { exacta: ex, clave: normalizar(p.palabra), palabra: p.palabra, emoji: p.emoji, tipo: p.tipo };
     entradas.push(e);
-    porClave.set(clave, e);
+    indexar(e);
   }
 
   /** Palabras parecidas a una palabra completa (para "¿Quizás quisiste buscar?"). */
@@ -61,11 +71,11 @@ export function crearIndice(db, { refrescarMs = 5 * 60_000 } = {}) {
 
     if (prefijo.length >= max || k.length < 3) return prefijo;
 
-    const ya = new Set(prefijo.map(p => normalizar(p.palabra)));
+    const ya = new Set(prefijo.map(p => exacta(p.palabra)));
     const lim = tolerancia(k.length);
     const parecidasLista = [];
     for (const e of entradas) {
-      if (ya.has(e.clave)) continue;
+      if (ya.has(e.exacta)) continue;
       const d = Math.min(levenshtein(k, e.clave), levenshtein(k, e.clave.slice(0, k.length)));
       if (d <= lim) parecidasLista.push({ e, d });
     }
@@ -78,7 +88,7 @@ export function crearIndice(db, { refrescarMs = 5 * 60_000 } = {}) {
   }
 
   function buscar(texto) {
-    const e = porClave.get(normalizar(texto));
+    const e = porExacta.get(exacta(texto)) || porBase.get(normalizar(texto));
     return e ? publico(e) : null;
   }
 
@@ -90,5 +100,8 @@ export function crearIndice(db, { refrescarMs = 5 * 60_000 } = {}) {
     temporizador.unref(); // no impide que el proceso termine
   }
 
-  return { recargar, agregar, parecidas, sugerir, buscar, iniciarRecargaAutomatica, total: () => entradas.length };
+  /** ¿Existe esta palabra exacta (con tildes) en la base de datos? */
+  const tiene = ex => porExacta.has(ex);
+
+  return { recargar, agregar, parecidas, sugerir, buscar, tiene, iniciarRecargaAutomatica, total: () => entradas.length };
 }

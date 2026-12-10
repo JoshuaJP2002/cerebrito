@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Panel de administrador · Cerebrito</title>
+  <meta name="theme-color" content="#FFD6E0">
+  <link rel="icon" type="image/svg+xml" href="img/cerebrito.svg">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600&family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/styles.css">
+  <link rel="stylesheet" href="css/admin.css">
+  <script src="js/tema.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="./" aria-label="Volver a Cerebrito">
+      <span class="brand-icon" aria-hidden="true">🧠</span>
+      <span class="brand-name">Cerebrito</span>
+      <span class="ad-etiqueta">Panel</span>
+    </a>
+    <div class="topbar-der">
+      <a class="ad-boton-suave" href="./">↗ Ver la app</a>
+      <button type="button" class="ad-boton-suave" id="ad-salir" hidden>Salir</button>
+      <button type="button" id="tema-btn" class="tema-btn" aria-label="Cambiar a modo noche" aria-pressed="false" title="Modo noche">🌙</button>
+    </div>
+  </header>
+
+  <main id="main" class="ad-main">
+    <!-- Entrada -->
+    <section id="ad-login" class="ad-login">
+      <div class="ad-tarjeta ad-login-tarjeta">
+        <div class="ad-login-mascota" id="ad-login-mascota" aria-hidden="true"></div>
+        <h1>Panel de administrador</h1>
+        <p class="muted">Revisa, corrige y mejora las palabras de Cerebrito.</p>
+        <form id="ad-login-form" autocomplete="off">
+          <label for="ad-clave">Contraseña</label>
+          <input id="ad-clave" type="password" autocomplete="current-password" required>
+          <p class="ad-error" id="ad-login-error" role="alert" hidden></p>
+          <button type="submit" class="btn-primary">Entrar</button>
+        </form>
+      </div>
+    </section>
+
+    <!-- Panel -->
+    <section id="ad-panel" hidden>
+      <div class="ad-cabecera">
+        <h1>🛠️ Panel de administrador</h1>
+        <p class="muted" id="ad-ia"></p>
+      </div>
+      <ul class="ad-resumen" id="ad-resumen" aria-label="Resumen"></ul>
+
+      <div class="ad-pestanas" role="tablist" aria-label="Secciones del panel">
+        <button type="button" role="tab" class="ad-pestana activa" aria-selected="true" data-pestana="palabras">📚 Palabras</button>
+        <button type="button" role="tab" class="ad-pestana" aria-selected="false" data-pestana="no-encontradas">🚫 No encontradas</button>
+      </div>
+
+      <div id="ad-vista-palabras" class="ad-dos-columnas">
+        <div class="ad-tarjeta ad-columna-lista">
+          <form class="ad-buscar" id="ad-buscar" role="search">
+            <label for="ad-q" class="sr-only">Buscar palabra</label>
+            <input id="ad-q" type="search" placeholder="Buscar palabra…" autocomplete="off">
+          </form>
+          <div class="ad-filtros" role="group" aria-label="Filtrar">
+            <button type="button" class="chip on" data-filtro="recientes">🕒 Recientes</button>
+            <button type="button" class="chip" data-filtro="sin-revisar">👀 Sin revisar</button>
+            <button type="button" class="chip" data-filtro="mas-buscadas">🔥 Más buscadas</button>
+            <button type="button" class="chip" data-filtro="no-aptas">🔞 No aptas</button>
+            <button type="button" class="chip" data-filtro="revisadas">✅ Revisadas</button>
+          </div>
+          <p class="ad-total muted" id="ad-total"></p>
+          <ul class="ad-lista" id="ad-lista"></ul>
+          <button type="button" class="ad-boton-suave ad-mas" id="ad-mas" hidden>Cargar más</button>
+        </div>
+        <div class="ad-tarjeta ad-columna-editor" id="ad-editor">
+          <p class="ad-vacio">👈 Elige una palabra para revisarla o corregirla.</p>
+        </div>
+      </div>
+
+      <div id="ad-vista-no-encontradas" class="ad-tarjeta" hidden>
+        <h2>🚫 Búsquedas que la IA dijo que no existen</h2>
+        <p class="muted">Últimos 30 días. Si una sí existe, toca <strong>Reintentar</strong> y la próxima vez que alguien la busque se volverá a preguntar a la IA.</p>
+        <ul class="ad-ne" id="ad-ne"></ul>
+      </div>
+    </section>
+  </main>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script src="js/mascota.js"></script>
+  <script src="js/admin.js"></script>
+</body>
+</html>

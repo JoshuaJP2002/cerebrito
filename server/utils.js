@@ -11,6 +11,14 @@ export function esTerminoValido(texto) {
  * Convierte un texto en "clave" de búsqueda: minúsculas, sin tildes, pero CONSERVANDO la ñ
  * (para que "año" y "ano" no se confundan).
  */
+/**
+ * Forma EXACTA de una palabra: minúsculas y CON tildes ("Papá " → "papá").
+ * Sirve para distinguir palabras que solo cambian por la tilde (papa / papá).
+ */
+export function exacta(texto) {
+  return String(texto).trim().toLowerCase().normalize('NFC').replace(/\s+/g, ' ');
+}
+
 export function normalizar(texto) {
   return String(texto)
     .trim()

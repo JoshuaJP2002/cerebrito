@@ -71,6 +71,8 @@
     favs: favsGuardados,
     recent: store.get('recientes', []),
     explore: { letra: 'Todas', pagina: 1, paginas: 1, palabras: [], letras: [] },
+    categorias: null,                                   // lista de temas (se pide una vez)
+    tema: { id: '', info: null, pagina: 1, paginas: 1, total: 0, palabras: [] },
     current: { type: 'loading', q: '' }
   };
 
@@ -79,7 +81,9 @@
     levels: $('#levels'), langs: $('#langs'), recent: $('#recent'), random: $('#random-btn'),
     result: $('#result'), alphabet: $('#alphabet'), exploreGrid: $('#explore-grid'),
     exploreMore: $('#explore-more'), favGrid: $('#fav-grid'), count: $('#word-count'),
-    toast: $('#toast'), modeBadge: $('#mode-badge')
+    toast: $('#toast'), modeBadge: $('#mode-badge'),
+    exTemas: $('#explorar-temas'), exTema: $('#explorar-tema'), exAbc: $('#explorar-abc'), exModos: $('#explorar-modos'),
+    temasGrid: $('#temas-grid'), temaCab: $('#tema-cabecera'), temaGrid: $('#tema-grid'), temaMas: $('#tema-mas')
   };
 
   let toastTimer;
@@ -210,7 +214,7 @@
           const r = await getJSON(`/api/palabras/${encodeURIComponent(q)}${forzar ? '?forzar=1' : ''}`);
           if (r.ok) {
             if (r.body.nueva) state.total++;
-            return { tipo: 'ok', palabra: r.body.palabra, nueva: r.body.nueva };
+            return { tipo: 'ok', palabra: r.body.palabra, nueva: r.body.nueva, variantes: r.body.variantes || [] };
           }
           const b = r.body || {};
           const tipo = ['quizas', 'no-existe', 'sin-ia', 'limite-diario'].includes(b.error)
@@ -268,6 +272,18 @@
       }
       const lista = letra === 'Todas' ? LOCAL_WORDS : LOCAL_WORDS.filter(w => firstLetter(w) === letra);
       return { total: lista.length, pagina: 1, paginas: 1, palabras: lista.map(mini) };
+    },
+
+    /** Temas para Explorar (solo con servidor). */
+    async categorias() {
+      if (state.modo !== 'servidor') return [];
+      const r = await getJSON('/api/categorias');
+      return r.ok ? r.body : [];
+    },
+
+    async categoria(id, pagina) {
+      const r = await getJSON(`/api/categorias/${encodeURIComponent(id)}?pagina=${pagina}&limite=${POR_PAGINA}`);
+      return r.ok ? r.body : null;
     },
 
     async delDia() {
@@ -414,7 +430,15 @@
     return `<section class="translations"><h3>🌍 Traducciones</h3><ul class="trans-list">${items}</ul></section>`;
   }
 
-  function wordCard(w, badge = '') {
+  // "papa" y "papá" son palabras distintas: se avisa y se puede pasar a la otra
+  function variantesBlock(variantes) {
+    return variantes && variantes.length
+      ? `<p class="variantes"><span>✍️ Ojo con la tilde, también existe:</span>${variantes.map(v =>
+          `<button type="button" class="pill sinonimo" data-forzar="${esc(v.palabra)}">${esc(v.emoji)} ${esc(v.palabra)}</button>`).join('')}</p>`
+      : '';
+  }
+
+  function wordCard(w, badge = '', variantes = []) {
     const kids = state.level !== 'adults';
     const adults = state.level !== 'kids';
     const synonyms = w.sinonimos && w.sinonimos.length
@@ -436,6 +460,7 @@
             <button class="icon-btn" data-share="${esc(w.palabra)}" aria-label="Copiar enlace de esta palabra">🔗</button>
           </div>
         </header>
+        ${variantesBlock(variantes)}
         <div class="defs ${kids && adults ? 'two' : ''}">
           ${kids ? definitionBlock('kids', w.simple, w.ejemploSimple, w) : ''}
           ${adults ? definitionBlock('adults', w.adulto, w.ejemploAdulto, w) : ''}
@@ -491,7 +516,7 @@
     if (!dlg.open) return;
     if (c.tipo === 'ok') {
       ventanaPalabra = c.palabra;
-      cuerpo.innerHTML = wordCard(c.palabra);
+      cuerpo.innerHTML = wordCard(c.palabra, '', c.variantes);
     } else {
       ventanaPalabra = null;
       cuerpo.innerHTML = `<p class="empty">${esc(c.mensaje || 'No pudimos cargar esta palabra. Intenta de nuevo.')}</p>`;
@@ -611,7 +636,7 @@
     } else if (c.type === 'word') {
       els.result.innerHTML = (c.nueva
         ? mascota('celebrando', '¡Descubriste una palabra nueva! Ya la guardé en el diccionario 🎉')
-        : '') + wordCard(c.word, c.nueva ? '🆕 ¡Palabra nueva en el diccionario!' : '');
+        : '') + wordCard(c.word, c.nueva ? '🆕 ¡Palabra nueva en el diccionario!' : '', c.variantes);
       if (c.nueva && !c.celebrada) { c.celebrada = true; confeti(); }
     }
     else if (c.type === 'missing') els.result.innerHTML = missingCard(c);
@@ -638,7 +663,7 @@
     if (id !== busquedaActual) return; // el usuario ya buscó otra cosa
 
     if (r.tipo === 'ok') {
-      state.current = { type: 'word', word: r.palabra, nueva: r.nueva };
+      state.current = { type: 'word', word: r.palabra, nueva: r.nueva, variantes: r.variantes || [] };
       addRecent(r.palabra.palabra);
       renderResult();
       renderMode();
@@ -702,6 +727,90 @@
     els.exploreMore.hidden = ex.pagina >= ex.paginas;
   }
 
+  // ---------- Explorar por temas ----------
+  const numero = n => Number(n).toLocaleString('es-DO');
+
+  /** Muestra una de las 3 partes de Explorar: 'temas', 'tema' o 'abc'. */
+  function mostrarParteExplorar(parte) {
+    els.exTemas.hidden = parte !== 'temas';
+    els.exTema.hidden = parte !== 'tema';
+    els.exAbc.hidden = parte !== 'abc';
+    $$('#explorar-modos a').forEach(a => {
+      const on = a.dataset.modo === (parte === 'abc' ? 'abc' : 'temas');
+      a.classList.toggle('on', on);
+      if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+    });
+  }
+
+  async function cargarCategorias() {
+    if (!state.categorias) state.categorias = await Fuente.categorias();
+    return state.categorias;
+  }
+
+  async function loadTemas() {
+    mostrarParteExplorar('temas');
+    document.title = 'Explorar por temas · Cerebrito';
+    if (!state.categorias) els.temasGrid.innerHTML = '<div class="loading">Cargando<span class="dots"></span></div>';
+    const temas = await cargarCategorias();
+    els.temasGrid.innerHTML = temas.length
+      ? temas.map((c, i) => `
+        <a class="tema-card tema-${(i % 20) + 1}" href="#/explorar/${esc(c.id)}" data-deco="${esc(c.emoji)}">
+          <span class="tema-card-emoji" aria-hidden="true">${esc(c.emoji)}</span>
+          <strong>${esc(c.nombre)}</strong>
+          <small>${esc(c.desc)}</small>
+          <span class="tema-card-n">${numero(c.total)} ${c.total === 1 ? 'palabra' : 'palabras'}</span>
+        </a>`).join('')
+      : `<div class="empty">${mascota('confundido', 'Todavía no hay temas. ¡Pronto llegarán palabras!')}</div>`;
+  }
+
+  async function loadTema(id, { reset = true } = {}) {
+    const t = state.tema;
+    mostrarParteExplorar('tema');
+    if (reset) {
+      Object.assign(t, { id, info: null, pagina: 1, paginas: 1, total: 0, palabras: [] });
+      els.temaCab.innerHTML = '';
+      els.temaGrid.innerHTML = '<div class="loading">Cargando<span class="dots"></span></div>';
+      els.temaMas.hidden = true;
+    }
+    const r = await Fuente.categoria(id, t.pagina);
+    if (t.id !== id) return;                          // el usuario ya se fue a otro tema
+    if (!r) {
+      els.temaGrid.innerHTML = `<div class="empty">${mascota('confundido', 'No encontramos ese tema.')}</div>`;
+      return;
+    }
+    Object.assign(t, { info: r.categoria, paginas: r.paginas, total: r.total, palabras: [...t.palabras, ...r.palabras] });
+    if (reset) {
+      const temas = await cargarCategorias();
+      const pos = Math.max(0, temas.findIndex(c => c.id === id));
+      els.exTema.className = `tema-${(pos % 20) + 1}`;
+      els.temaCab.innerHTML = `
+        <span class="tema-card-emoji" aria-hidden="true">${esc(r.categoria.emoji)}</span>
+        <div>
+          <h2>${esc(r.categoria.nombre)}</h2>
+          <p>${esc(r.categoria.desc)} · <strong>${numero(r.total)}</strong> ${r.total === 1 ? 'palabra' : 'palabras'}</p>
+        </div>
+        <a class="tema-volver" href="#/explorar">← Todos los temas</a>`;
+      document.title = `${r.categoria.nombre} · Cerebrito`;
+    }
+    els.temaGrid.innerHTML = t.palabras.length
+      ? t.palabras.map(miniCard).join('')
+      : `<div class="empty">${mascota('confundido', 'Este tema todavía no tiene palabras. ¡Pronto llegarán!')}</div>`;
+    els.temaMas.hidden = t.pagina >= t.paginas;
+  }
+
+  /** #/explorar → temas · #/explorar/abc → de la A a la Z · #/explorar/animales → un tema */
+  function rutaExplorar(param) {
+    // Sin servidor no hay temas: se queda solo la vista de la A a la Z
+    els.exModos.hidden = state.modo !== 'servidor';
+    if (state.modo !== 'servidor' || param === 'abc') {
+      mostrarParteExplorar('abc');
+      document.title = 'Explorar de la A a la Z · Cerebrito';
+      return loadExplore();
+    }
+    if (param && /^[a-z]{2,20}$/.test(param)) return loadTema(param);
+    return loadTemas();
+  }
+
   function renderFavs() {
     els.favGrid.innerHTML = state.favs.length
       ? [...state.favs].sort((a, b) => a.palabra.localeCompare(b.palabra, 'es')).map(miniCard).join('')
@@ -738,8 +847,7 @@
       if ((view === 'palabra' || view === 'buscar') && param && VALID_QUERY.test(param)) showWord(param, { forzar: view === 'buscar' });
       else showHome();
     } else if (v === 'explorar') {
-      loadExplore();
-      document.title = 'Explorar · Cerebrito';
+      rutaExplorar(param);
     } else if (v === 'juegos') {
       juegos?.mostrar();
     } else if (v === 'paises') {
@@ -857,6 +965,11 @@
   els.exploreMore.addEventListener('click', () => {
     state.explore.pagina++;
     loadExplore({ reset: false });
+  });
+
+  els.temaMas.addEventListener('click', () => {
+    state.tema.pagina++;
+    loadTema(state.tema.id, { reset: false });
   });
 
   document.addEventListener('click', e => {

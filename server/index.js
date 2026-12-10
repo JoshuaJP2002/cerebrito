@@ -5,6 +5,7 @@ import { crearGeneradorIA } from './ia.js';
 import { crearApp } from './app.js';
 import { cargarSemilla } from './semilla.js';
 import { crearIndice } from './indice.js';
+import { crearCategorias } from './categorias.js';
 
 // Lee el archivo .env si existe (Node 22+ lo trae incluido)
 try { process.loadEnvFile(); } catch { /* sin .env: se usan los valores por defecto */ }
@@ -47,6 +48,8 @@ const app = crearApp({
   db,
   diccionario,
   indice,
+  categorias: crearCategorias({ ruta: new URL('../data/palabras-comunes.txt', import.meta.url) }),
+  admin: { clave: process.env.ADMIN_CLAVE || '', generar },
   origenesPermitidos: (process.env.ORIGENES_PERMITIDOS || '').split(',').map(s => s.trim()).filter(Boolean),
   confiarProxy: process.env.CONFIAR_PROXY === 'true'
 });
@@ -55,6 +58,10 @@ const total = await db.contar();
 app.listen(PUERTO, () => {
   console.log(`🧠 Cerebrito listo en http://localhost:${PUERTO}  (${total} palabras guardadas)`);
   console.log(enLaNube ? '☁️  Base de datos: Turso (permanente)' : '💾 Base de datos: archivo local cerebrito.db');
+  const claveAdmin = process.env.ADMIN_CLAVE || '';
+  console.log(claveAdmin.length >= 12
+    ? '🛠️  Panel de administrador activo en /admin.html'
+    : '🔒 Panel de administrador apagado (define ADMIN_CLAVE con 12 caracteres o más para usarlo)');
   console.log(generar
     ? `🤖 IA activada con el modelo ${process.env.MODELO_IA || 'claude-haiku-5-5'}`
     : '⚠️  Sin ANTHROPIC_API_KEY: solo se mostrarán las palabras guardadas.');

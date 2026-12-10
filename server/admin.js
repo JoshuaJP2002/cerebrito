@@ -1,0 +1,115 @@
+// Panel de administrador: rutas /api/admin/* para revisar y corregir las palabras.
+// Protegido con la contraseña ADMIN_CLAVE del archivo .env (o de las variables de Render).
+// Sin ADMIN_CLAVE (o con una muy corta) el panel queda APAGADO.
+import crypto from 'node:crypto';
+import express from 'express';
+import rateLimit from 'express-rate-limit';
+import { validarEntrada, ErrorValidacion } from './validacion.js';
+
+export const LARGO_MINIMO_CLAVE = 12;
+const resumen = texto => crypto.createHash('sha256').update(String(texto)).digest();
+
+export function crearRutasAdmin({ db, indice = null, generar = null, clave = '' }) {
+  const r = express.Router();
+  const activo = typeof clave === 'string' && clave.length >= LARGO_MINIMO_CLAVE;
+  const claveResumida = activo ? resumen(clave) : null;
+
+  // Pocos intentos por minuto: frena a quien intente adivinar la contraseña
+  r.use(rateLimit({
+    windowMs: 60_000, limit: 40, standardHeaders: 'draft-7', legacyHeaders: false,
+    message: { error: 'demasiadas-peticiones', mensaje: 'Demasiados intentos. Espera un minuto.' }
+  }));
+  r.use((req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
+  r.use(express.json({ limit: '50kb' }));
+
+  // Contraseña en la cabecera "Authorization: Bearer ...". Se compara en tiempo constante.
+  r.use((req, res, next) => {
+    if (!activo) return res.status(503).json({ error: 'admin-apagado', mensaje: `El panel está apagado: define ADMIN_CLAVE (mínimo ${LARGO_MINIMO_CLAVE} caracteres).` });
+    const enviada = (req.get('authorization') || '').replace(/^Bearer\s+/i, '');
+    if (!enviada || !crypto.timingSafeEqual(resumen(enviada), claveResumida)) {
+      return res.status(401).json({ error: 'no-autorizado', mensaje: 'Contraseña incorrecta.' });
+    }
+    next();
+  });
+
+  const idValido = v => (/^\d+$/.test(v) ? Number(v) : null);
+  const recargarIndice = () => indice?.recargar().catch(err => console.warn('[ADMIN] No se pudo recargar el índice:', err.message));
+
+  r.get('/resumen', async (req, res) => {
+    res.json({ ...(await db.adminResumen()), conIA: Boolean(generar) });
+  });
+
+  r.get('/palabras', async (req, res) => {
+    const filtros = ['recientes', 'sin-revisar', 'revisadas', 'no-aptas', 'mas-buscadas'];
+    const filtro = filtros.includes(req.query.filtro) ? req.query.filtro : 'recientes';
+    const pagina = Math.max(1, Math.min(1000, Number.parseInt(req.query.pagina, 10) || 1));
+    const q = String(req.query.q || '').trim().slice(0, 40);
+    res.json(await db.adminListar({ q, filtro, pagina }));
+  });
+
+  r.get('/palabras/:id', async (req, res) => {
+    const id = idValido(req.params.id);
+    const p = id && await db.porId(id);
+    return p ? res.json({ palabra: p }) : res.status(404).json({ error: 'no-encontrada' });
+  });
+
+  // Guardar cambios: se valida igual que lo que escribe la IA
+  r.put('/palabras/:id', async (req, res) => {
+    const id = idValido(req.params.id);
+    if (!id || !(await db.porId(id))) return res.status(404).json({ error: 'no-encontrada' });
+    let entrada;
+    try {
+      entrada = validarEntrada({ ...req.body, existe: true });
+    } catch (err) {
+      if (err instanceof ErrorValidacion) return res.status(400).json({ error: 'invalida', mensaje: err.message });
+      throw err;
+    }
+    const p = await db.actualizar(id, entrada);
+    if (!p) return res.status(409).json({ error: 'repetida', mensaje: `Ya existe otra palabra «${entrada.palabra}».` });
+    await recargarIndice();
+    res.json({ palabra: p });
+  });
+
+  r.post('/palabras/:id/revisada', async (req, res) => {
+    const id = idValido(req.params.id);
+    const p = id && await db.marcarRevisada(id, req.body?.revisada !== false);
+    return p ? res.json({ palabra: p }) : res.status(404).json({ error: 'no-encontrada' });
+  });
+
+  // Propuesta nueva de la IA: NO se guarda; el administrador la revisa y decide
+  r.post('/palabras/:id/regenerar', async (req, res) => {
+    if (!generar) return res.status(503).json({ error: 'sin-ia', mensaje: 'Falta ANTHROPIC_API_KEY.' });
+    const id = idValido(req.params.id);
+    const actual = id && await db.porId(id);
+    if (!actual) return res.status(404).json({ error: 'no-encontrada' });
+    try {
+      const propuesta = validarEntrada(await generar(actual.palabra));
+      if (!propuesta) return res.status(422).json({ error: 'no-existe', mensaje: 'La IA dice que esta palabra no existe.' });
+      res.json({ propuesta });
+    } catch (err) {
+      console.error('[ADMIN] Error al regenerar:', err.message);
+      res.status(502).json({ error: 'ia-error', mensaje: 'La IA no respondió bien. Intenta otra vez.' });
+    }
+  });
+
+  r.delete('/palabras/:id', async (req, res) => {
+    const id = idValido(req.params.id);
+    if (!id || !(await db.porId(id))) return res.status(404).json({ error: 'no-encontrada' });
+    await db.borrar(id);
+    await recargarIndice();
+    res.json({ ok: true });
+  });
+
+  r.get('/no-encontradas', async (req, res) => {
+    res.json({ terminos: await db.listarNoEncontradas() });
+  });
+
+  // Permite que una búsqueda marcada como "no existe" se vuelva a intentar con la IA
+  r.delete('/no-encontradas/:termino', async (req, res) => {
+    await db.borrarNoEncontradas([String(req.params.termino).slice(0, 60)]);
+    res.json({ ok: true });
+  });
+
+  r.use((req, res) => res.status(404).json({ error: 'ruta-no-encontrada' }));
+  return r;
+}
