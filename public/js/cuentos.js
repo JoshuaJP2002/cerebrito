@@ -1,0 +1,250 @@
+/* =========================================================
+   Cerebrito — Cuentos: biblioteca con portadas y lector por páginas.
+   Se crea desde app.js con window.CerebritoCuentos(ctx).
+   ctx: { $, esc, abrirPalabra, hablar, callar, confeti, toast }
+   ========================================================= */
+window.CerebritoCuentos = function crearCuentos(ctx) {
+  const { $, esc } = ctx;
+  const HISTORIAS = window.HISTORIAS || [];
+  const CLAVE_PROGRESO = 'cerebrito:cuentos';
+  const CLAVE_LETRA = 'cerebrito:cuentos-letra';
+  const TAMANOS = ['chica', 'normal', 'grande', 'enorme'];
+
+  const EDADES = [
+    { id: '', nombre: 'Todas las edades' },
+    { id: '3-6', nombre: '🧸 3 a 6 años' },
+    { id: '6-9', nombre: '🎒 6 a 9 años' },
+    { id: '9-12', nombre: '🔭 9 a 12 años' }
+  ];
+  const TIPOS = { clasico: '📜 Clásico', fabula: '🦊 Fábula', original: '🧠 Original' };
+
+  const filtros = { edad: '', tipo: '' };
+  let actual = null;            // { h, pagina }  pagina = paginas.length → final con preguntas
+  let respuestas = [];
+
+  // ---------- Progreso guardado (qué páginas leyó y qué cuentos terminó) ----------
+  function leer() {
+    try { return JSON.parse(localStorage.getItem(CLAVE_PROGRESO)) || {}; } catch { return {}; }
+  }
+  function guardar(id, datos) {
+    const p = leer();
+    p[id] = { ...p[id], ...datos, fecha: Date.now() };
+    try { localStorage.setItem(CLAVE_PROGRESO, JSON.stringify(p)); } catch { /* sin almacenamiento */ }
+  }
+  function tamanoLetra() {
+    try { return TAMANOS.includes(localStorage.getItem(CLAVE_LETRA)) ? localStorage.getItem(CLAVE_LETRA) : 'normal'; } catch { return 'normal'; }
+  }
+
+  // ---------- Texto: {palabra} o {forma|lema} = palabra nueva que se abre en el diccionario ----------
+  const MARCA = /\{([^}|]+)(?:\|([^}]+))?\}/g;
+  const textoPlano = t => String(t).replace(MARCA, (_, forma) => forma);
+  const conPalabras = t => esc(t).replace(MARCA, (_, forma, lema) =>
+    `<button type="button" class="cu-palabra" data-cu-palabra="${lema || forma}" title="Ver «${lema || forma}» en el diccionario">${forma}</button>`);
+  const palabrasNuevas = h => {
+    const vistas = new Map();
+    for (const t of [...h.paginas.map(p => p.texto), h.moraleja]) {
+      for (const m of t.matchAll(MARCA)) vistas.set(m[2] || m[1], true);
+    }
+    return [...vistas.keys()];
+  };
+  const minutos = h => Math.max(1, Math.round(h.paginas.reduce((n, p) => n + textoPlano(p.texto).split(/\s+/).length, 0) / 90));
+
+  // ---------- Portada (100 % CSS + emojis: no usa dibujos de nadie) ----------
+  function portada(h, { grande = false } = {}) {
+    const [principal, ...resto] = h.portada;
+    return `
+      <div class="cu-portada tema-${h.color}${grande ? ' grande' : ''}" aria-hidden="true">
+        <span class="cu-lomo"></span>
+        <span class="cu-arte">
+          <span class="cu-arte-principal">${esc(principal)}</span>
+          ${resto.map((e, i) => `<span class="cu-arte-extra e${i + 1}">${esc(e)}</span>`).join('')}
+        </span>
+        <span class="cu-portada-titulo">${esc(h.titulo)}</span>
+        <span class="cu-portada-autor">${esc(h.autor)}</span>
+      </div>`;
+  }
+
+  // ---------- Biblioteca ----------
+  function mostrarBiblioteca() {
+    actual = null;
+    ctx.callar?.();
+    document.title = 'Cuentos · Cerebrito';
+    const progreso = leer();
+    const lista = HISTORIAS.filter(h => (!filtros.edad || h.edad === filtros.edad) && (!filtros.tipo || h.tipo === filtros.tipo));
+    const leyendo = HISTORIAS
+      .filter(h => progreso[h.id] && !progreso[h.id].leido && progreso[h.id].pagina > 0)
+      .sort((a, b) => progreso[b.id].fecha - progreso[a.id].fecha)[0];
+    const leidos = HISTORIAS.filter(h => progreso[h.id]?.leido).length;
+
+    $('#cuentos').innerHTML = `
+      <div class="panel-head">
+        <h1>📖 Cuentos</h1>
+        <p class="hero-sub">Historias clásicas y originales para leer, escuchar y aprender palabras nuevas.</p>
+        <p class="cu-contador">📚 Has leído <strong>${leidos}</strong> de ${HISTORIAS.length} cuentos</p>
+      </div>
+      ${leyendo ? `
+        <a class="cu-seguir tema-${leyendo.color}" href="#/cuento/${leyendo.id}">
+          <span class="cu-seguir-emoji" aria-hidden="true">${esc(leyendo.portada[0])}</span>
+          <span><small>Seguir leyendo</small><strong>${esc(leyendo.titulo)}</strong>
+            <small>Página ${progreso[leyendo.id].pagina + 1} de ${leyendo.paginas.length}</small></span>
+          <span class="cu-seguir-flecha" aria-hidden="true">▶</span>
+        </a>` : ''}
+      <div class="cu-filtros" role="group" aria-label="Filtrar cuentos">
+        ${EDADES.map(e => `<button type="button" class="chip${filtros.edad === e.id ? ' on' : ''}" data-cu-edad="${e.id}" aria-pressed="${filtros.edad === e.id}">${e.nombre}</button>`).join('')}
+      </div>
+      <div class="cu-filtros" role="group" aria-label="Tipo de cuento">
+        ${[['', '✨ Todos'], ...Object.entries(TIPOS)].map(([id, n]) => `<button type="button" class="chip${filtros.tipo === id ? ' on' : ''}" data-cu-tipo="${id}" aria-pressed="${filtros.tipo === id}">${n}</button>`).join('')}
+      </div>
+      <div class="cu-estante">
+        ${lista.length ? lista.map(h => `
+          <a class="cu-libro" href="#/cuento/${h.id}">
+            ${portada(h)}
+            ${progreso[h.id]?.leido ? '<span class="cu-cinta">✅ Leído</span>' : ''}
+            <span class="cu-libro-info">
+              <strong>${esc(h.titulo)}</strong>
+              <small>${TIPOS[h.tipo]} · ${h.edad} años · ⏱️ ${minutos(h)} min</small>
+              <span class="cu-libro-resumen">${esc(h.resumen)}</span>
+            </span>
+          </a>`).join('') : `<p class="empty">No hay cuentos con estos filtros todavía.</p>`}
+      </div>
+      <p class="cu-nota">📜 Los cuentos clásicos son de dominio público y están contados con palabras de Cerebrito. Las historias originales son de Cerebrito.</p>`;
+  }
+
+  // ---------- Lector ----------
+  function abrir(id) {
+    const h = HISTORIAS.find(x => x.id === id);
+    if (!h) { location.hash = '#/cuentos'; return; }
+    const guardado = leer()[id];
+    const pagina = guardado && !guardado.leido ? Math.min(guardado.pagina || 0, h.paginas.length - 1) : 0;
+    actual = { h, pagina };
+    respuestas = [];
+    document.title = `${h.titulo} · Cerebrito`;
+    pintarLector();
+    window.scrollTo({ top: 0 });
+  }
+
+  function pintarLector() {
+    const { h, pagina } = actual;
+    const total = h.paginas.length;
+    const final = pagina >= total;
+    $('#cuentos').innerHTML = `
+      <div class="cu-lector tema-${h.color} letra-${tamanoLetra()}">
+        <div class="cu-barra">
+          <a class="cu-volver" href="#/cuentos">← Biblioteca</a>
+          <div class="cu-barra-titulo"><strong>${esc(h.titulo)}</strong><small>${esc(h.autor)}</small></div>
+          <div class="cu-herramientas">
+            <button type="button" class="cu-boton" data-cu-letra="-1" aria-label="Letra más pequeña">A−</button>
+            <button type="button" class="cu-boton" data-cu-letra="1" aria-label="Letra más grande">A+</button>
+          </div>
+        </div>
+        <div class="cu-progreso" role="progressbar" aria-valuemin="0" aria-valuemax="${total}" aria-valuenow="${Math.min(pagina + 1, total)}"
+          aria-label="Avance del cuento">${h.paginas.map((_, i) => `<span class="${i < pagina ? 'hecho' : i === pagina ? 'actual' : ''}"></span>`).join('')}<span class="${final ? 'actual' : ''}">⭐</span></div>
+        ${final ? pintarFinal() : pintarPagina()}
+        <div class="cu-navegar">
+          <button type="button" class="cu-flecha" data-cu-ir="-1" ${pagina === 0 ? 'disabled' : ''}>◀ Anterior</button>
+          <span class="cu-num">${final ? '⭐ Final' : `Página ${pagina + 1} de ${total}`}</span>
+          ${final
+            ? '<a class="cu-flecha principal" href="#/cuentos">📚 Otro cuento</a>'
+            : `<button type="button" class="cu-flecha principal" data-cu-ir="1">${pagina === total - 1 ? 'Terminar ⭐' : 'Siguiente ▶'}</button>`}
+        </div>
+      </div>`;
+  }
+
+  function pintarPagina() {
+    const { h, pagina } = actual;
+    const p = h.paginas[pagina];
+    return `
+      <article class="cu-pagina" aria-live="polite">
+        ${pagina === 0 ? `<div class="cu-pagina-portada">${portada(h, { grande: true })}</div>` : ''}
+        <div class="cu-dibujo" aria-hidden="true">${esc(p.dibujo)}</div>
+        <p class="cu-texto">${conPalabras(p.texto)}</p>
+        <button type="button" class="cu-escuchar" data-cu-escuchar>🔊 Escuchar esta página</button>
+        ${pagina === 0 && palabrasNuevas(h).length ? '<p class="cu-ayuda">💡 Toca las <span class="cu-palabra demo">palabras subrayadas</span> para ver qué significan.</p>' : ''}
+      </article>`;
+  }
+
+  function pintarFinal() {
+    const { h } = actual;
+    const todas = respuestas.length === h.preguntas.length && respuestas.every(r => r !== undefined);
+    const bien = respuestas.filter((r, i) => r === h.preguntas[i][2]).length;
+    return `
+      <article class="cu-pagina cu-final">
+        <div class="cu-dibujo" aria-hidden="true">🌟</div>
+        <h2>¡Terminaste el cuento!</h2>
+        <div class="cu-moraleja"><strong>💡 Lo que aprendimos</strong><p>${conPalabras(h.moraleja)}</p></div>
+        <div class="cu-nuevas"><strong>📚 Palabras nuevas</strong>
+          <div>${palabrasNuevas(h).map(w => `<button type="button" class="pill sinonimo" data-cu-palabra="${esc(w)}">${esc(w)}</button>`).join('')}</div>
+        </div>
+        <div class="cu-preguntas">
+          <strong>🤔 ¿Entendiste el cuento?</strong>
+          ${h.preguntas.map(([q, ops, ok], i) => `
+            <fieldset class="cu-pregunta">
+              <legend>${i + 1}. ${esc(q)}</legend>
+              ${ops.map((o, j) => {
+                const elegida = respuestas[i] === j;
+                const estado = respuestas[i] === undefined ? '' : j === ok ? ' correcta' : elegida ? ' incorrecta' : '';
+                return `<button type="button" class="cu-opcion${estado}" data-cu-respuesta="${i}:${j}" ${respuestas[i] !== undefined ? 'disabled' : ''}>${esc(o)}</button>`;
+              }).join('')}
+            </fieldset>`).join('')}
+          ${todas ? `<p class="cu-resultado">${bien === h.preguntas.length ? '🏆 ¡Perfecto! Acertaste todas.' : `👏 Acertaste ${bien} de ${h.preguntas.length}. ¡Muy bien!`}</p>` : ''}
+        </div>
+      </article>`;
+  }
+
+  function ir(paso) {
+    if (!actual) return;
+    ctx.callar?.();
+    const total = actual.h.paginas.length;
+    actual.pagina = Math.max(0, Math.min(total, actual.pagina + paso));
+    if (actual.pagina >= total) {
+      guardar(actual.h.id, { pagina: 0, leido: true });
+      ctx.confeti?.();
+    } else {
+      guardar(actual.h.id, { pagina: actual.pagina });
+    }
+    pintarLector();
+    $('.cu-lector')?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  }
+
+  function cambiarLetra(paso) {
+    const i = Math.max(0, Math.min(TAMANOS.length - 1, TAMANOS.indexOf(tamanoLetra()) + paso));
+    try { localStorage.setItem(CLAVE_LETRA, TAMANOS[i]); } catch { /* nada */ }
+    const lector = $('.cu-lector');
+    if (lector) TAMANOS.forEach(t => lector.classList.toggle(`letra-${t}`, t === TAMANOS[i]));
+  }
+
+  // ---------- Eventos ----------
+  document.addEventListener('click', e => {
+    const b = e.target.closest('[data-cu-edad],[data-cu-tipo],[data-cu-ir],[data-cu-letra],[data-cu-palabra],[data-cu-escuchar],[data-cu-respuesta]');
+    if (!b || !b.closest('#cuentos')) return;
+    const d = b.dataset;
+    if (d.cuEdad !== undefined) { filtros.edad = d.cuEdad; mostrarBiblioteca(); }
+    else if (d.cuTipo !== undefined) { filtros.tipo = d.cuTipo; mostrarBiblioteca(); }
+    else if (d.cuIr) ir(Number(d.cuIr));
+    else if (d.cuLetra) cambiarLetra(Number(d.cuLetra));
+    else if (d.cuPalabra && !b.classList.contains('demo')) ctx.abrirPalabra?.(d.cuPalabra);
+    else if (d.cuEscuchar !== undefined && actual) ctx.hablar?.(textoPlano(actual.h.paginas[actual.pagina].texto), 'es-ES', b);
+    else if (d.cuRespuesta) {
+      const [i, j] = d.cuRespuesta.split(':').map(Number);
+      if (respuestas[i] !== undefined) return;
+      respuestas[i] = j;
+      if (j === actual.h.preguntas[i][2]) ctx.toast?.('✅ ¡Correcto!'); else ctx.toast?.('💪 Casi. Mira la respuesta en verde.');
+      pintarLector();
+      const hechas = respuestas.filter(r => r !== undefined).length;
+      if (hechas === actual.h.preguntas.length && respuestas.every((r, k) => r === actual.h.preguntas[k][2])) ctx.confeti?.();
+    }
+  });
+
+  // Flechas del teclado para pasar de página (si no se está escribiendo)
+  document.addEventListener('keydown', e => {
+    if (!actual || $('#view-cuentos')?.hidden || e.target.closest('input, textarea, dialog[open]')) return;
+    if (e.key === 'ArrowRight') ir(1);
+    else if (e.key === 'ArrowLeft') ir(-1);
+  });
+
+  return {
+    mostrar: mostrarBiblioteca,
+    abrir,
+    _interno: { textoPlano, palabrasNuevas, minutos, HISTORIAS }
+  };
+};

@@ -834,7 +834,7 @@
     let hash = '';
     try { hash = decodeURIComponent(location.hash.slice(1)); } catch { hash = ''; }
     const [, view = '', param = ''] = hash.split('/');
-    const known = { '': 'inicio', palabra: 'inicio', buscar: 'inicio', explorar: 'explorar', favoritos: 'favoritos', paises: 'paises', pais: 'pais', juegos: 'juegos' };
+    const known = { '': 'inicio', palabra: 'inicio', buscar: 'inicio', explorar: 'explorar', favoritos: 'favoritos', paises: 'paises', pais: 'pais', juegos: 'juegos', cuentos: 'cuentos', cuento: 'cuentos' };
     const v = known[view] || 'inicio';
     state.vista = v;
 
@@ -853,6 +853,8 @@
       rutaExplorar(param);
     } else if (v === 'juegos') {
       juegos?.mostrar();
+    } else if (v === 'cuentos') {
+      if (view === 'cuento' && param) cuentos?.abrir(param); else cuentos?.mostrar();
     } else if (v === 'paises') {
       paises?.mostrarLista();
     } else if (v === 'pais') {
@@ -1086,6 +1088,10 @@
   const juegos = window.CerebritoJuegos
     ? window.CerebritoJuegos({ $, esc, getJSON, estado: () => state, palabrasLocales: () => LOCAL_WORDS, apiBase: API_BASE, confeti, toast, abrirPalabra, abrirPais, hablar: speak })
     : null;
+  const cuentos = window.CerebritoCuentos
+    ? window.CerebritoCuentos({ $, esc, abrirPalabra, hablar: speak, callar: detenerAudio, confeti, toast })
+    : null;
+
   // Tocar "Juegos" estando ya en un juego vuelve a la lista (la dirección no cambia)
   document.addEventListener('click', e => {
     const enlace = e.target.closest('a[href="#/juegos"]');
