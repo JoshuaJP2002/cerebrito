@@ -1210,3 +1210,47 @@ html:has(.ventana[open]) { overflow: hidden; }
   .nav a { padding: .4rem .42rem; font-size: 1.02rem; }
   .brand-icon .mascota-svg { width: 34px; height: 34px; }
 }
+
+/* =========================================================
+   Menú hamburguesa (pantallas de 900 px o menos)
+   ========================================================= */
+.menu-btn { display: none; }
+@media (max-width: 900px) {
+  .topbar { position: sticky; gap: .5rem; padding-inline: 1rem; }
+  .brand-name { display: inline; font-size: 1.25rem; }
+  .topbar-der { gap: .5rem; }
+  .menu-btn {
+    display: grid; place-items: center; width: 2.6rem; height: 2.6rem; border-radius: 14px;
+    background: var(--white); box-shadow: var(--shadow-sm); color: #3E3A56;
+  }
+  .menu-icono { position: relative; display: block; width: 1.25rem; height: .95rem; }
+  .menu-icono span {
+    position: absolute; left: 0; width: 100%; height: 3px; border-radius: 3px; background: currentColor;
+    transition: transform .25s ease, opacity .2s ease, top .25s ease;
+  }
+  .menu-icono span:nth-child(1) { top: 0; }
+  .menu-icono span:nth-child(2) { top: calc(50% - 1.5px); }
+  .menu-icono span:nth-child(3) { top: calc(100% - 3px); }
+  .menu-abierto .menu-icono span:nth-child(1) { top: calc(50% - 1.5px); transform: rotate(45deg); }
+  .menu-abierto .menu-icono span:nth-child(2) { opacity: 0; }
+  .menu-abierto .menu-icono span:nth-child(3) { top: calc(50% - 1.5px); transform: rotate(-45deg); }
+
+  /* El menú se despliega como una tarjeta debajo de la barra */
+  .topbar .nav {
+    display: none; position: absolute; top: calc(100% + .5rem); right: .75rem; width: min(340px, calc(100% - 1.5rem));
+    flex-direction: column; gap: .2rem; padding: .6rem; border-radius: 22px;
+    background: #FFFDFA; box-shadow: 0 18px 40px -12px rgba(40, 30, 80, .35);
+    max-height: calc(100vh - 6rem); overflow-y: auto;
+  }
+  .topbar.menu-abierto .nav { display: flex; animation: menu-entrar .2s ease; }
+  .topbar .nav a { display: flex; align-items: center; gap: .8rem; padding: .8rem 1rem; border-radius: 14px; font-size: 1.05rem; color: #3E3A56; }
+  .topbar .nav a span { display: inline; }
+  .topbar .nav a.active { background: var(--lila); box-shadow: none; }
+  html[data-tema="noche"] .topbar .nav { background: #2A2650; }
+  html[data-tema="noche"] .topbar .nav a { color: #F3F0FF; }
+  html[data-tema="noche"] .topbar .nav a.active { background: #F3F0FF; color: #3E3A56; }
+  html[data-tema="noche"] .menu-btn { background: #F3F0FF; }
+}
+@media (max-width: 360px) { .brand-name { display: none; } }
+@keyframes menu-entrar { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .menu-icono span, .topbar.menu-abierto .nav { transition: none; animation: none; } }
