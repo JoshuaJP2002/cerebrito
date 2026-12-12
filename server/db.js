@@ -3,6 +3,7 @@
 // - En producción usa Turso (libsql://...), que guarda los datos de forma permanente.
 import { createClient } from '@libsql/client';
 import { normalizar, exacta } from './utils.js';
+import { ESQUEMA_CUENTAS } from './cuentas.js';
 
 const ESQUEMA = `
   CREATE TABLE IF NOT EXISTS palabras (
@@ -118,6 +119,7 @@ async function migrarTildes(db) {
 export async function abrirBaseDeDatos({ url = 'file:cerebrito.db', authToken } = {}) {
   const db = createClient({ url, authToken });
   await db.executeMultiple(ESQUEMA);
+  await db.executeMultiple(ESQUEMA_CUENTAS);        // usuarios, sesiones, perfiles y avance
 
   // Migraciones: columnas agregadas después de la primera versión (si ya existen, no pasa nada)
   for (const sql of [
@@ -137,6 +139,12 @@ export async function abrirBaseDeDatos({ url = 'file:cerebrito.db', authToken } 
 
   return {
     contar,
+    // Acceso directo para las cuentas (cuentas.js tiene sus propias consultas)
+    sql: {
+      uno, todos,
+      ejecutar: (sql, args = []) => db.execute({ sql, args }),
+      lote: sentencias => db.batch(sentencias, 'write')
+    },
 
     /** Busca la palabra EXACTA (con tildes) o un alias (plurales, etc.), en una sola consulta. */
     async buscar(termino) {

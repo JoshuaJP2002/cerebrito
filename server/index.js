@@ -50,6 +50,7 @@ const app = crearApp({
   indice,
   categorias: crearCategorias({ ruta: new URL('../data/palabras-comunes.txt', import.meta.url) }),
   admin: { clave: process.env.ADMIN_CLAVE || '', generar },
+  cuentas: { googleClienteId: process.env.GOOGLE_CLIENT_ID || '' },
   origenesPermitidos: (process.env.ORIGENES_PERMITIDOS || '').split(',').map(s => s.trim()).filter(Boolean),
   confiarProxy: process.env.CONFIAR_PROXY === 'true'
 });
@@ -62,6 +63,9 @@ app.listen(PUERTO, () => {
   console.log(claveAdmin.length >= 12
     ? '🛠️  Panel de administrador activo en /admin.html'
     : '🔒 Panel de administrador apagado (define ADMIN_CLAVE con 12 caracteres o más para usarlo)');
+  console.log(process.env.GOOGLE_CLIENT_ID
+    ? '🔑 Entrar con Google: activado'
+    : '🔑 Entrar con Google: apagado (define GOOGLE_CLIENT_ID para activarlo)');
   console.log(generar
     ? `🤖 IA activada con el modelo ${process.env.MODELO_IA || 'claude-haiku-5-5'}`
     : '⚠️  Sin ANTHROPIC_API_KEY: solo se mostrarán las palabras guardadas.');

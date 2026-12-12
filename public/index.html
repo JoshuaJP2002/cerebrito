@@ -13,6 +13,7 @@
   <link rel="stylesheet" href="css/styles.css">
   <link rel="stylesheet" href="css/cuentos.css">
   <link rel="stylesheet" href="css/estudio.css">
+  <link rel="stylesheet" href="css/cuenta.css">
   <script src="js/tema.js"></script>
 </head>
 <body>
@@ -33,6 +34,7 @@
       <a href="#/cuentos" data-nav="cuentos">📖 <span>Cuentos</span></a>
       <a href="#/favoritos" data-nav="favoritos">💖 <span>Favoritos</span></a>
     </nav>
+    <a href="#/cuenta" id="cuenta-btn" class="cuenta-btn" aria-label="Entrar o crear cuenta" title="Entrar">👤</a>
     <button type="button" id="tema-btn" class="tema-btn" aria-label="Cambiar a modo noche" aria-pressed="false" title="Modo noche">🌙</button>
     <button type="button" id="menu-btn" class="menu-btn" aria-label="Abrir menú" aria-expanded="false" aria-controls="menu-principal">
       <span class="menu-icono" aria-hidden="true"><span></span><span></span><span></span></span>
@@ -158,6 +160,11 @@
       <div id="juegos"></div>
     </section>
 
+    <!-- ===== Vista: Mi cuenta ===== -->
+    <section id="view-cuenta" class="view" hidden>
+      <div id="cuenta"></div>
+    </section>
+
     <!-- ===== Vista: Estudio ===== -->
     <section id="view-estudio" class="view" hidden>
       <div id="estudio"></div>
@@ -220,6 +227,7 @@
   <script src="js/estudio-datos.js"></script>
   <script src="js/estudio.js"></script>
   <script src="js/menu.js"></script>
+  <script src="js/cuenta.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>

@@ -21,7 +21,8 @@ window.CerebritoCuentos = function crearCuentos(ctx) {
   // Igual que en los juegos: cuando existan las cuentas, "premium" vendrá del servidor.
   // Por ahora todo se desbloquea solo en tu computadora (localhost) para poder probarlo.
   const EN_MI_COMPU = ['localhost', '127.0.0.1', '[::1]'].includes(globalThis.location?.hostname);
-  const PLAN = { premium: EN_MI_COMPU };
+  // Premium: en tu computadora siempre; en la web, si la cuenta tiene Premium
+  const PLAN = { get premium() { return EN_MI_COMPU || Boolean(window.CerebritoSesion?.premium); } };
   const bloqueado = h => Boolean(h.premium) && !PLAN.premium;
 
   const filtros = { edad: '', tipo: '' };

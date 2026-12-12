@@ -834,7 +834,7 @@
     let hash = '';
     try { hash = decodeURIComponent(location.hash.slice(1)); } catch { hash = ''; }
     const [, view = '', param = ''] = hash.split('/');
-    const known = { '': 'inicio', palabra: 'inicio', buscar: 'inicio', explorar: 'explorar', favoritos: 'favoritos', paises: 'paises', pais: 'pais', juegos: 'juegos', cuentos: 'cuentos', cuento: 'cuentos', estudio: 'estudio' };
+    const known = { '': 'inicio', palabra: 'inicio', buscar: 'inicio', explorar: 'explorar', favoritos: 'favoritos', paises: 'paises', pais: 'pais', juegos: 'juegos', cuentos: 'cuentos', cuento: 'cuentos', estudio: 'estudio', cuenta: 'cuenta' };
     const v = known[view] || 'inicio';
     state.vista = v;
 
@@ -853,6 +853,8 @@
       rutaExplorar(param);
     } else if (v === 'juegos') {
       juegos?.mostrar();
+    } else if (v === 'cuenta') {
+      cuenta?.mostrar();
     } else if (v === 'estudio') {
       estudio?.mostrar(param, hash.split('/')[3] || '');
     } else if (v === 'cuentos') {
@@ -1090,6 +1092,9 @@
   const juegos = window.CerebritoJuegos
     ? window.CerebritoJuegos({ $, esc, getJSON, estado: () => state, palabrasLocales: () => LOCAL_WORDS, apiBase: API_BASE, confeti, toast, abrirPalabra, abrirPais, hablar: speak })
     : null;
+  const cuenta = window.CerebritoCuenta
+    ? window.CerebritoCuenta({ $, esc, toast, mascota })
+    : null;
   const estudio = window.CerebritoEstudio
     ? window.CerebritoEstudio({ $, esc, abrirPalabra, hablar: speak, callar: detenerAudio, confeti, toast })
     : null;
@@ -1122,7 +1127,8 @@
     renderLevels();
     renderLangs();
     renderRecent();
-    await Fuente.detectar();
+    // La cuenta (y el avance del perfil) se revisan antes de mostrar la primera sección
+    await Promise.all([Fuente.detectar(), cuenta?.iniciar()]);
     renderMode();
     route();
     document.documentElement.classList.remove('cargando');

@@ -6,6 +6,7 @@ import helmet from 'helmet';
 import rateLimit from 'express-rate-limit';
 import { esTerminoValido, normalizar } from './utils.js';
 import { crearRutasAdmin } from './admin.js';
+import { crearRutasCuentas } from './cuentas.js';
 import { listaPaises, paisPorCodigo, letraInicial, rectanguloMapa, CARPETA_BANDERAS } from './paises/datos.js';
 
 const CARPETA_PUBLICA = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
@@ -17,6 +18,7 @@ export function crearApp({
   indice = null,
   categorias = null,       // crearCategorias(): temas para Explorar
   admin = null,            // { clave, generar } para el panel de administrador
+  cuentas = {},            // { googleClienteId, verificarGoogle, limites }
   origenesPermitidos = [],
   confiarProxy = false,
   limites = { general: 120, busquedas: 30 }
@@ -30,13 +32,18 @@ export function crearApp({
     contentSecurityPolicy: {
       directives: {
         'default-src': ["'self'"],
-        'style-src': ["'self'"],
+        'style-src': ["'self'", 'https://accounts.google.com/gsi/style'],   // estilos del botón de Google
         'font-src': ["'self'"],                                   // las letras están en /fonts
-        'img-src': ["'self'", 'data:'],
-        'frame-src': ['https://www.openstreetmap.org'],          // mapa de cada país
-        'connect-src': ["'self'", 'https://api.mymemory.translated.net']
+        'img-src': ["'self'", 'data:', 'https://*.googleusercontent.com'],
+        // Botón «Entrar con Google» (Google Identity Services)
+        'script-src': ["'self'", 'https://accounts.google.com/gsi/client'],
+        'frame-src': ['https://www.openstreetmap.org', 'https://accounts.google.com/gsi/'],   // mapa de cada país + Google
+        'connect-src': ["'self'", 'https://api.mymemory.translated.net', 'https://accounts.google.com/gsi/']
       }
-    }
+    },
+    // Google necesita saber desde qué página se usa su botón, y abrir su ventanita
+    referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
+    crossOriginOpenerPolicy: { policy: 'same-origin-allow-popups' }
   }));
 
   // CORS solo para los dominios configurados (ej. tu GitHub Pages)
@@ -220,6 +227,8 @@ export function crearApp({
   api.use((req, res) => res.status(404).json({ error: 'ruta-no-encontrada' }));
   // El panel va antes que el resto de la API (tiene su propia contraseña y límites)
   app.use('/api/admin', crearRutasAdmin({ db, indice, generar: admin?.generar ?? null, clave: admin?.clave ?? '' }));
+  // Cuentas: tienen su propia protección contra CSRF y límites de intentos
+  app.use('/api/cuentas', crearLimite(limites.cuentas ?? limites.general * 2), crearRutasCuentas({ sql: db.sql, ...cuentas }).rutas);
   app.use('/api', api);
 
   // Banderas (imágenes SVG del paquete flag-icons; cambian muy poco, se guardan 30 días en caché)

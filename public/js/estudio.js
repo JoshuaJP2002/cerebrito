@@ -34,7 +34,8 @@ window.CerebritoEstudio = function crearEstudio(ctx) {
 
   // Igual que juegos y cuentos: Premium vendrá de las cuentas; en tu computadora todo está abierto.
   const EN_MI_COMPU = ['localhost', '127.0.0.1', '[::1]'].includes(globalThis.location?.hostname);
-  const PLAN = { premium: EN_MI_COMPU };
+  // Premium: en tu computadora siempre; en la web, si la cuenta tiene Premium
+  const PLAN = { get premium() { return EN_MI_COMPU || Boolean(window.CerebritoSesion?.premium); } };
   const esPremium = (m, u) => m.unidades.indexOf(u) >= UNIDADES_GRATIS;
   const bloqueada = (m, u) => esPremium(m, u) && !PLAN.premium;
 

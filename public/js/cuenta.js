@@ -1,0 +1,484 @@
+/* =========================================================
+   Cerebrito — Cuenta, perfiles y sincronización del avance
+   Se crea desde app.js con window.CerebritoCuenta(ctx).   Ruta: #/cuenta
+   - Invitado: todo se guarda solo en este dispositivo (como siempre).
+   - Con cuenta: se elige un PERFIL (niño, niña o adulto) y su avance
+     se guarda en el servidor para usarlo en cualquier dispositivo.
+   - La sesión vive en una cookie HttpOnly: este código nunca ve ni guarda el token.
+   ========================================================= */
+window.CerebritoCuenta = function crearCuenta(ctx) {
+  const { $, esc, toast, mascota } = ctx;
+  const BASE = '/api/cuentas';
+  // Lo que se guarda por perfil (debe coincidir con CLAVES_PROGRESO del servidor)
+  const CLAVES = ['favoritos', 'recientes', 'nivel', 'idiomas', 'cerebrito:progreso', 'cerebrito:cuentos',
+    'cerebrito:cuentos-letra', 'cerebrito:estudio', 'cerebrito:estudio-notas'];
+  const K_PERFIL = 'cerebrito:perfil';        // perfil activo en este dispositivo
+  const K_SYNC = 'cerebrito:sync';            // lo último que se envió al servidor
+  const K_INVITADO = 'cerebrito:invitado';    // respaldo del avance de invitado
+
+  const sesion = { listo: false, usuario: null, perfiles: [], perfil: null, config: { google: null, avatares: [], maxPerfiles: 6 } };
+  window.CerebritoSesion = { get premium() { return Boolean(sesion.usuario?.premium); }, get usuario() { return sesion.usuario; }, get perfil() { return sesion.perfil; } };
+  let vista = 'entrar';          // entrar | crear
+  let editando = false;          // modo editar perfiles
+  let creandoPerfil = false;
+  let googleCargado = null;
+
+  // ---------- Utilidades ----------
+  const leer = k => { try { return localStorage.getItem(k); } catch { return null; } };
+  const escribir = (k, v) => { try { if (v === null || v === undefined) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch { /* lleno o bloqueado */ } };
+  const leerJSON = (k, d) => { try { return JSON.parse(leer(k)) ?? d; } catch { return d; } };
+  const fotoLocal = () => Object.fromEntries(CLAVES.map(k => [k, leer(k)]));
+  const hayAvanceLocal = () => CLAVES.some(k => {
+    const v = leer(k);
+    return v && !['[]', '{}', 'null', '"both"'].includes(v);
+  });
+
+  async function api(metodo, ruta, cuerpo, { keepalive = false } = {}) {
+    const res = await fetch(BASE + ruta, {
+      method: metodo,
+      credentials: 'same-origin',
+      keepalive,
+      headers: { 'X-Cerebrito': '1', ...(cuerpo ? { 'Content-Type': 'application/json' } : {}) },
+      body: cuerpo ? JSON.stringify(cuerpo) : undefined
+    });
+    let body = {};
+    try { body = await res.json(); } catch { /* sin JSON */ }
+    return { ok: res.ok, status: res.status, body };
+  }
+
+  const pintarBoton = () => {
+    const b = $('#cuenta-btn');
+    if (!b) return;
+    if (sesion.perfil) { b.textContent = sesion.perfil.avatar; b.setAttribute('aria-label', `Cuenta: ${sesion.perfil.nombre}`); b.title = sesion.perfil.nombre; }
+    else if (sesion.usuario) { b.textContent = '👤'; b.setAttribute('aria-label', 'Elegir perfil'); b.title = 'Elegir perfil'; }
+    else { b.textContent = '👤'; b.setAttribute('aria-label', 'Entrar o crear cuenta'); b.title = 'Entrar'; }
+    b.classList.toggle('con-sesion', Boolean(sesion.usuario));
+  };
+
+  // =========================================================
+  //  SINCRONIZACIÓN
+  // =========================================================
+  /** Envía al servidor lo que cambió en este dispositivo desde el último envío. */
+  async function enviarCambios({ keepalive = false } = {}) {
+    if (!sesion.perfil) return true;
+    const sync = leerJSON(K_SYNC, { perfil: null, enviado: {} });
+    if (sync.perfil !== sesion.perfil.id) return true;
+    const actual = fotoLocal();
+    const cambios = Object.fromEntries(Object.entries(actual).filter(([k, v]) => (sync.enviado[k] ?? null) !== (v ?? null)));
+    if (!Object.keys(cambios).length) return true;
+    try {
+      const r = await api('PUT', `/perfiles/${sesion.perfil.id}/progreso`, { datos: cambios }, { keepalive });
+      if (!r.ok) return false;
+      escribir(K_SYNC, JSON.stringify({ perfil: sesion.perfil.id, enviado: { ...sync.enviado, ...cambios } }));
+      return true;
+    } catch { return false; }
+  }
+
+  /** Trae el avance del servidor; lo que se cambió aquí sin enviar no se pisa. Devuelve true si algo cambió. */
+  async function traerCambios() {
+    const r = await api('GET', `/perfiles/${sesion.perfil.id}/progreso`);
+    if (!r.ok) return false;
+    const sync = leerJSON(K_SYNC, { perfil: null, enviado: {} });
+    const propio = sync.perfil === sesion.perfil.id ? sync.enviado : {};
+    let cambio = false;
+    const enviado = { ...propio };
+    for (const k of CLAVES) {
+      const servidor = r.body.datos?.[k] ?? null;
+      const local = leer(k);
+      const tocadoAqui = (propio[k] ?? null) !== (local ?? null);
+      if (!tocadoAqui && servidor !== local) { escribir(k, servidor); cambio = true; }
+      if (!tocadoAqui) enviado[k] = servidor;
+    }
+    escribir(K_SYNC, JSON.stringify({ perfil: sesion.perfil.id, enviado }));
+    return cambio;
+  }
+
+  function vaciarLocal() { CLAVES.forEach(k => escribir(k, null)); }
+
+  /** Antes de usar un perfil por primera vez se guarda una copia del avance de invitado. */
+  function respaldarInvitado() {
+    if (leer(K_PERFIL) || leer(K_INVITADO)) return;
+    escribir(K_INVITADO, JSON.stringify(fotoLocal()));
+  }
+  function restaurarInvitado() {
+    vaciarLocal();
+    const r = leerJSON(K_INVITADO, null);
+    if (r) Object.entries(r).forEach(([k, v]) => escribir(k, v));
+    escribir(K_INVITADO, null);
+  }
+
+  async function usarPerfil(p, { llevarAvanceLocal = false } = {}) {
+    if (sesion.perfil?.id === p.id) return;
+    if (sesion.perfil) await enviarCambios();
+    respaldarInvitado();
+    if (llevarAvanceLocal) {
+      const datos = Object.fromEntries(Object.entries(fotoLocal()).filter(([, v]) => v !== null));
+      const r = await api('PUT', `/perfiles/${p.id}/progreso`, { datos });
+      if (!r.ok) { toast(r.body.mensaje || 'No se pudo pasar el avance. Intenta de nuevo.'); return; }
+      escribir(K_SYNC, JSON.stringify({ perfil: p.id, enviado: fotoLocal() }));
+    } else {
+      vaciarLocal();
+      escribir(K_SYNC, JSON.stringify({ perfil: p.id, enviado: {} }));
+      sesion.perfil = p;
+      await traerCambios();
+    }
+    escribir(K_PERFIL, JSON.stringify(p));
+    location.hash = '#/';
+    location.reload();
+  }
+
+  async function salir({ todos = false } = {}) {
+    await enviarCambios();
+    await api('POST', todos ? '/salir-todos' : '/salir');
+    escribir(K_PERFIL, null);
+    escribir(K_SYNC, null);
+    restaurarInvitado();
+    location.hash = '#/';
+    location.reload();
+  }
+
+  /** Se llama al abrir la app, antes de mostrar la primera sección. */
+  async function iniciar() {
+    if (location.protocol === 'file:') { sesion.listo = true; return; }
+    try {
+      const [config, yo] = await Promise.all([api('GET', '/config'), api('GET', '/yo')]);
+      if (config.ok) sesion.config = config.body;
+      sesion.usuario = yo.body.usuario || null;
+      sesion.perfiles = yo.body.perfiles || [];
+    } catch { sesion.listo = true; pintarBoton(); return; }   // sin servidor: modo invitado
+
+    const guardado = leerJSON(K_PERFIL, null);
+    if (!sesion.usuario) {
+      // La sesión se cerró (o venció): el avance de ese perfil no se queda a la vista en este dispositivo
+      if (guardado) { escribir(K_PERFIL, null); escribir(K_SYNC, null); restaurarInvitado(); location.reload(); return; }
+    } else {
+      sesion.perfil = guardado && sesion.perfiles.find(p => p.id === guardado.id) || null;
+      if (guardado && !sesion.perfil) { escribir(K_PERFIL, null); escribir(K_SYNC, null); restaurarInvitado(); }
+      if (!sesion.perfil && sesion.perfiles.length === 1 && !guardado) {
+        // Un solo perfil: se usa directamente
+        return usarPerfil(sesion.perfiles[0]);
+      }
+      if (sesion.perfil) {
+        escribir(K_PERFIL, JSON.stringify(sesion.perfil));
+        await enviarCambios();
+        const cambio = await traerCambios();
+        // Si otro dispositivo cambió algo, se recarga una vez para mostrarlo
+        if (cambio && sessionStorage.getItem('cerebrito:recargado') !== '1') {
+          sessionStorage.setItem('cerebrito:recargado', '1');
+          location.reload();
+          return;
+        }
+        sessionStorage.removeItem('cerebrito:recargado');
+        setInterval(() => { if (!document.hidden) enviarCambios(); }, 4000);
+        document.addEventListener('visibilitychange', () => { if (document.hidden) enviarCambios({ keepalive: true }); });
+      }
+    }
+    sesion.listo = true;
+    pintarBoton();
+  }
+
+  // =========================================================
+  //  PANTALLA #/cuenta
+  // =========================================================
+  function mostrar() {
+    document.title = 'Mi cuenta · Cerebrito';
+    const cont = $('#cuenta');
+    if (!sesion.listo) { cont.innerHTML = '<div class="loading">Cargando<span class="dots"></span></div>'; return; }
+    if (location.protocol === 'file:') {
+      cont.innerHTML = `<div class="cu-cuenta-tarjeta">${mascota('confundido', 'Las cuentas funcionan cuando Cerebrito se abre desde el servidor.')}</div>`;
+      return;
+    }
+    cont.innerHTML = sesion.usuario ? htmlConSesion() : htmlSinSesion();
+    if (!sesion.usuario) montarGoogle();
+  }
+
+  function campoContrasena(id, etiqueta, autocompletar, ayuda = '') {
+    return `
+      <div class="ct-campo">
+        <label for="${id}">${etiqueta}</label>
+        <div class="ct-contrasena">
+          <input id="${id}" name="contrasena" type="password" autocomplete="${autocompletar}" required minlength="${autocompletar === 'new-password' ? 10 : 1}" maxlength="200">
+          <button type="button" class="ct-ver" data-ct-ver="${id}" aria-label="Mostrar la contraseña" aria-pressed="false">👁️</button>
+        </div>
+        ${ayuda ? `<small>${ayuda}</small>` : ''}
+      </div>`;
+  }
+
+  function htmlSinSesion() {
+    const crear = vista === 'crear';
+    return `
+      <div class="ct-tarjeta">
+        <div class="ct-cabeza">
+          <div class="ct-mascota" aria-hidden="true">${window.Mascota ? window.Mascota.svg('saludo', { tamano: 84 }) : '🧠'}</div>
+          <h1>Tu cuenta de Cerebrito</h1>
+          <p>Guarda el avance de cada niño en la nube y úsalo en cualquier dispositivo.</p>
+        </div>
+        <div class="ct-pestanas" role="tablist">
+          <button type="button" role="tab" class="${crear ? '' : 'on'}" aria-selected="${!crear}" data-ct-vista="entrar">Entrar</button>
+          <button type="button" role="tab" class="${crear ? 'on' : ''}" aria-selected="${crear}" data-ct-vista="crear">Crear cuenta</button>
+        </div>
+        ${sesion.config.google ? `<div class="ct-google" id="ct-google"></div><p class="ct-o"><span>o con tu correo</span></p>` : ''}
+        ${crear ? `
+          <form class="ct-form" id="ct-form-crear" novalidate>
+            <div class="ct-campo"><label for="ct-nombre">Tu nombre <small>(opcional)</small></label>
+              <input id="ct-nombre" name="nombre" autocomplete="given-name" maxlength="40"></div>
+            <div class="ct-campo"><label for="ct-email">Correo</label>
+              <input id="ct-email" name="email" type="email" autocomplete="email" required maxlength="254" inputmode="email"></div>
+            ${campoContrasena('ct-clave', 'Contraseña', 'new-password', 'Mínimo 10 caracteres. Consejo: usa una frase, como «mi perro come mango».')}
+            <label class="ct-check"><input type="checkbox" name="adulto" required> Soy una persona adulta (mamá, papá, tutor o maestro).</label>
+            <p class="ct-nota">🧒 Los niños no necesitan correo: después de crear la cuenta, creas un perfil para cada uno, solo con un nombre y un avatar.</p>
+            <p class="ct-error" id="ct-error" role="alert" hidden></p>
+            <button type="submit" class="btn-primary">Crear cuenta</button>
+          </form>` : `
+          <form class="ct-form" id="ct-form-entrar" novalidate>
+            <div class="ct-campo"><label for="ct-email">Correo</label>
+              <input id="ct-email" name="email" type="email" autocomplete="username" required maxlength="254" inputmode="email"></div>
+            ${campoContrasena('ct-clave', 'Contraseña', 'current-password')}
+            <p class="ct-error" id="ct-error" role="alert" hidden></p>
+            <button type="submit" class="btn-primary">Entrar</button>
+          </form>`}
+        <div class="ct-invitado">
+          <a href="#/">Seguir como invitado →</a>
+          <small>Como invitado, tu avance se guarda solo en este dispositivo.</small>
+        </div>
+      </div>
+      <p class="ct-privacidad">🔒 Tu contraseña se guarda cifrada y nunca la vemos. No pedimos datos de los niños.</p>`;
+  }
+
+  function htmlPerfiles() {
+    const max = sesion.config.maxPerfiles || 6;
+    return `
+      <div class="ct-perfiles">
+        ${sesion.perfiles.map(p => `
+          <div class="ct-perfil${sesion.perfil?.id === p.id ? ' activo' : ''}">
+            <button type="button" class="ct-perfil-boton" data-ct-usar="${p.id}" ${editando ? 'disabled' : ''}>
+              <span class="ct-avatar" aria-hidden="true">${esc(p.avatar)}</span>
+              <span class="ct-perfil-nombre">${esc(p.nombre)}</span>
+              ${sesion.perfil?.id === p.id ? '<span class="ct-perfil-actual">En uso</span>' : ''}
+            </button>
+            ${editando ? `<div class="ct-perfil-acciones">
+              <button type="button" class="ct-mini" data-ct-editar="${p.id}">✏️ Editar</button>
+              <button type="button" class="ct-mini peligro" data-ct-borrar-perfil="${p.id}">🗑️ Borrar</button></div>` : ''}
+          </div>`).join('')}
+        ${sesion.perfiles.length < max && !creandoPerfil ? `
+          <button type="button" class="ct-perfil-nuevo" data-ct-nuevo-perfil>
+            <span class="ct-avatar" aria-hidden="true">➕</span><span class="ct-perfil-nombre">Agregar perfil</span>
+          </button>` : ''}
+      </div>
+      ${creandoPerfil ? htmlFormPerfil() : ''}
+      ${sesion.perfiles.length ? `<button type="button" class="ct-enlace" data-ct-editando>${editando ? '✔️ Listo' : '✏️ Editar perfiles'}</button>` : ''}`;
+  }
+
+  function htmlFormPerfil(p = null) {
+    const avatar = p?.avatar || sesion.config.avatares[0];
+    const ofrecerAvance = !p && !sesion.perfiles.length && hayAvanceLocal();
+    return `
+      <form class="ct-form ct-form-perfil" id="ct-form-perfil" data-id="${p?.id ?? ''}" novalidate>
+        <h3>${p ? 'Editar perfil' : 'Nuevo perfil'}</h3>
+        <div class="ct-campo"><label for="ct-perfil-nombre">Nombre o apodo</label>
+          <input id="ct-perfil-nombre" name="nombre" maxlength="20" required value="${esc(p?.nombre || '')}" autocomplete="off" placeholder="Sofía">
+          <small>Solo un nombre o apodo. No escribas apellidos ni datos personales.</small></div>
+        <fieldset class="ct-avatares"><legend>Elige un avatar</legend>
+          ${sesion.config.avatares.map(a => `<label class="ct-avatar-opcion"><input type="radio" name="avatar" value="${esc(a)}" ${a === avatar ? 'checked' : ''}><span aria-hidden="true">${esc(a)}</span><span class="sr-only">${esc(a)}</span></label>`).join('')}
+        </fieldset>
+        ${ofrecerAvance ? '<label class="ct-check"><input type="checkbox" name="llevar" checked> Pasar a este perfil el avance guardado en este dispositivo (XP, cuentos, favoritos…).</label>' : ''}
+        <p class="ct-error" id="ct-error-perfil" role="alert" hidden></p>
+        <div class="ct-botones"><button type="submit" class="btn-primary">${p ? 'Guardar' : 'Crear perfil'}</button>
+          <button type="button" class="btn-soft" data-ct-cancelar-perfil>Cancelar</button></div>
+      </form>`;
+  }
+
+  function htmlConSesion() {
+    const u = sesion.usuario;
+    return `
+      <div class="ct-tarjeta ancha">
+        <div class="ct-cabeza">
+          <h1>${sesion.perfil ? `Hola, ${esc(sesion.perfil.nombre)} ${esc(sesion.perfil.avatar)}` : '¿Quién va a usar Cerebrito?'}</h1>
+          <p>${sesion.perfil ? 'Toca otro perfil para cambiar. El avance de cada uno se guarda por separado.' : 'Elige tu perfil o crea uno nuevo.'}</p>
+        </div>
+        ${htmlPerfiles()}
+      </div>
+      <div class="ct-tarjeta ancha ct-ajustes">
+        <h2>⚙️ Cuenta</h2>
+        <dl class="ct-datos">
+          <div><dt>Correo</dt><dd>${esc(u.email)}</dd></div>
+          <div><dt>Plan</dt><dd>${u.premium ? '⭐ Premium' : 'Gratis'}</dd></div>
+          <div><dt>Entra con</dt><dd>${[u.conGoogle ? 'Google' : '', u.conContrasena ? 'contraseña' : ''].filter(Boolean).join(' y ')}</dd></div>
+        </dl>
+        <div class="ct-acciones">
+          <button type="button" class="btn-soft" data-ct-accion="contrasena">🔑 ${u.conContrasena ? 'Cambiar contraseña' : 'Crear una contraseña'}</button>
+          <button type="button" class="btn-soft" data-ct-accion="salir">🚪 Cerrar sesión</button>
+          <button type="button" class="btn-soft" data-ct-accion="salir-todos">📱 Cerrar sesión en todos los dispositivos</button>
+          <button type="button" class="btn-soft peligro" data-ct-accion="borrar">🗑️ Borrar mi cuenta</button>
+        </div>
+        <div id="ct-panel-accion"></div>
+      </div>`;
+  }
+
+  function mostrarError(id, msg) {
+    const e = $(`#${id}`);
+    if (!e) return toast(msg);
+    e.textContent = msg;
+    e.hidden = !msg;
+  }
+
+  // ---------- Google ----------
+  function montarGoogle() {
+    const lugar = $('#ct-google');
+    if (!lugar || !sesion.config.google) return;
+    googleCargado ??= new Promise((ok, mal) => {
+      const s = document.createElement('script');
+      s.src = 'https://accounts.google.com/gsi/client';
+      s.async = true;
+      s.onload = ok;
+      s.onerror = mal;
+      document.head.appendChild(s);
+    });
+    googleCargado.then(() => {
+      if (!window.google?.accounts?.id || !document.body.contains(lugar)) return;
+      window.google.accounts.id.initialize({ client_id: sesion.config.google, callback: alEntrarConGoogle, ux_mode: 'popup', context: 'signin' });
+      window.google.accounts.id.renderButton(lugar, {
+        theme: 'outline', size: 'large', shape: 'pill', text: 'continue_with', locale: 'es',
+        width: Math.min(320, lugar.clientWidth || 320)
+      });
+    }).catch(() => { lugar.innerHTML = '<p class="ct-nota">No se pudo cargar el botón de Google.</p>'; });
+  }
+
+  async function alEntrarConGoogle({ credential }) {
+    const r = await api('POST', '/google', { credencial: credential });
+    if (!r.ok) return mostrarError('ct-error', r.body.mensaje || 'No se pudo entrar con Google.');
+    await despuesDeEntrar(r.body);
+  }
+
+  async function despuesDeEntrar(body) {
+    sesion.usuario = body.usuario;
+    sesion.perfiles = body.perfiles || [];
+    toast(`👋 ¡Bienvenido${body.usuario.nombre ? `, ${body.usuario.nombre}` : ''}!`);
+    if (sesion.perfiles.length === 1) return usarPerfil(sesion.perfiles[0]);
+    creandoPerfil = !sesion.perfiles.length;
+    pintarBoton();
+    mostrar();
+    window.scrollTo({ top: 0 });
+    $('#ct-perfil-nombre')?.focus({ preventScroll: true });
+  }
+
+  // ---------- Formularios ----------
+  document.addEventListener('submit', async e => {
+    const f = e.target;
+    if (!f.closest('#cuenta')) return;
+    e.preventDefault();
+    const boton = f.querySelector('[type="submit"]');
+    const d = Object.fromEntries(new FormData(f));
+    boton.disabled = true;
+    try {
+      if (f.id === 'ct-form-entrar' || f.id === 'ct-form-crear') {
+        if (!d.email || !d.contrasena) return mostrarError('ct-error', 'Escribe tu correo y tu contraseña.');
+        if (f.id === 'ct-form-crear' && !d.adulto) return mostrarError('ct-error', 'La cuenta debe crearla una persona adulta.');
+        const r = f.id === 'ct-form-entrar'
+          ? await api('POST', '/entrar', { email: d.email, contrasena: d.contrasena })
+          : await api('POST', '/registro', { email: d.email, contrasena: d.contrasena, nombre: d.nombre, adulto: Boolean(d.adulto) });
+        if (!r.ok) return mostrarError('ct-error', r.body.mensaje || 'No se pudo. Intenta de nuevo.');
+        await despuesDeEntrar(r.body);
+      } else if (f.id === 'ct-form-perfil') {
+        const id = f.dataset.id;
+        const r = id
+          ? await api('PATCH', `/perfiles/${id}`, { nombre: d.nombre, avatar: d.avatar })
+          : await api('POST', '/perfiles', { nombre: d.nombre, avatar: d.avatar });
+        if (!r.ok) return mostrarError('ct-error-perfil', r.body.mensaje || 'No se pudo guardar el perfil.');
+        if (id) {
+          sesion.perfiles = sesion.perfiles.map(p => (p.id === r.body.perfil.id ? r.body.perfil : p));
+          if (sesion.perfil?.id === r.body.perfil.id) { sesion.perfil = r.body.perfil; escribir(K_PERFIL, JSON.stringify(sesion.perfil)); pintarBoton(); }
+          creandoPerfil = false;
+          mostrar();
+        } else {
+          sesion.perfiles.push(r.body.perfil);
+          creandoPerfil = false;
+          toast(`${r.body.perfil.avatar} ¡Perfil de ${r.body.perfil.nombre} creado!`);
+          await usarPerfil(r.body.perfil, { llevarAvanceLocal: Boolean(d.llevar) });
+        }
+      } else if (f.id === 'ct-form-contrasena') {
+        const r = await api('POST', '/contrasena', { actual: d.actual, nueva: d.contrasena });
+        if (!r.ok) return mostrarError('ct-error-accion', r.body.mensaje || 'No se pudo cambiar.');
+        sesion.usuario.conContrasena = true;
+        toast('🔑 Contraseña guardada. Se cerró la sesión en los otros dispositivos.');
+        mostrar();
+      } else if (f.id === 'ct-form-borrar') {
+        const r = await api('DELETE', '/yo', sesion.usuario.conContrasena ? { contrasena: d.contrasena } : { email: d.email });
+        if (!r.ok) return mostrarError('ct-error-accion', r.body.mensaje || 'No se pudo borrar.');
+        escribir(K_PERFIL, null);
+        escribir(K_SYNC, null);
+        restaurarInvitado();
+        alert('Tu cuenta y todo su avance se borraron.');
+        location.hash = '#/';
+        location.reload();
+      }
+    } finally {
+      if (document.body.contains(boton)) boton.disabled = false;
+    }
+  });
+
+  // ---------- Botones ----------
+  document.addEventListener('click', async e => {
+    const b = e.target.closest('button');
+    if (!b || !b.closest('#cuenta')) return;
+    const d = b.dataset;
+    if (d.ctVista) { vista = d.ctVista; mostrar(); $('#ct-email')?.focus(); }
+    else if (d.ctVer) {
+      const input = $(`#${d.ctVer}`);
+      const ver = input.type === 'password';
+      input.type = ver ? 'text' : 'password';
+      b.setAttribute('aria-pressed', String(ver));
+      b.setAttribute('aria-label', ver ? 'Ocultar la contraseña' : 'Mostrar la contraseña');
+      b.textContent = ver ? '🙈' : '👁️';
+    } else if (d.ctUsar) {
+      const p = sesion.perfiles.find(x => x.id === Number(d.ctUsar));
+      if (p) await usarPerfil(p);
+    } else if (d.ctNuevoPerfil !== undefined) { creandoPerfil = true; editando = false; mostrar(); $('#ct-perfil-nombre')?.focus(); }
+    else if (d.ctCancelarPerfil !== undefined) { creandoPerfil = false; mostrar(); }
+    else if (d.ctEditando !== undefined) { editando = !editando; creandoPerfil = false; mostrar(); }
+    else if (d.ctEditar) {
+      const p = sesion.perfiles.find(x => x.id === Number(d.ctEditar));
+      b.closest('.ct-perfiles').insertAdjacentHTML('afterend', htmlFormPerfil(p));
+      $('#ct-perfil-nombre')?.focus();
+    } else if (d.ctBorrarPerfil) {
+      const p = sesion.perfiles.find(x => x.id === Number(d.ctBorrarPerfil));
+      if (!p || !confirm(`¿Borrar el perfil de ${p.nombre} y todo su avance? No se puede deshacer.`)) return;
+      const r = await api('DELETE', `/perfiles/${p.id}`);
+      if (!r.ok) return toast('No se pudo borrar el perfil.');
+      sesion.perfiles = sesion.perfiles.filter(x => x.id !== p.id);
+      if (sesion.perfil?.id === p.id) {
+        sesion.perfil = null;
+        escribir(K_PERFIL, null);
+        escribir(K_SYNC, null);
+        restaurarInvitado();
+        location.reload();
+        return;
+      }
+      mostrar();
+    } else if (d.ctAccion === 'salir') await salir();
+    else if (d.ctAccion === 'salir-todos') { if (confirm('¿Cerrar la sesión en todos los dispositivos, incluido este?')) await salir({ todos: true }); }
+    else if (d.ctAccion === 'contrasena') {
+      $('#ct-panel-accion').innerHTML = `
+        <form class="ct-form" id="ct-form-contrasena" novalidate>
+          ${sesion.usuario.conContrasena ? campoContrasena('ct-actual', 'Contraseña actual', 'current-password').replace('name="contrasena"', 'name="actual"') : ''}
+          ${campoContrasena('ct-nueva', 'Contraseña nueva', 'new-password', 'Mínimo 10 caracteres. Mejor si es una frase.')}
+          <p class="ct-error" id="ct-error-accion" role="alert" hidden></p>
+          <button type="submit" class="btn-primary">Guardar contraseña</button>
+        </form>`;
+      $('#ct-panel-accion input')?.focus();
+    } else if (d.ctAccion === 'borrar') {
+      $('#ct-panel-accion').innerHTML = `
+        <form class="ct-form ct-peligro" id="ct-form-borrar" novalidate>
+          <p><strong>⚠️ Esto borra tu cuenta, todos los perfiles y todo su avance.</strong> No se puede deshacer.</p>
+          ${sesion.usuario.conContrasena
+            ? campoContrasena('ct-borrar-clave', 'Escribe tu contraseña para confirmar', 'current-password')
+            : '<div class="ct-campo"><label for="ct-borrar-email">Escribe tu correo para confirmar</label><input id="ct-borrar-email" name="email" type="email" autocomplete="off" required></div>'}
+          <p class="ct-error" id="ct-error-accion" role="alert" hidden></p>
+          <button type="submit" class="btn-primary peligro">Borrar mi cuenta para siempre</button>
+        </form>`;
+      $('#ct-panel-accion input')?.focus();
+    }
+  });
+
+  return { iniciar, mostrar, sesion };
+};

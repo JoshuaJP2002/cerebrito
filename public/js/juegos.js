@@ -13,7 +13,8 @@ window.CerebritoJuegos = function crearJuegos({ $, esc, getJSON, estado, palabra
   // MODO PRUEBA: en tu computadora (npm run dev → localhost) todo el Premium está desbloqueado
   // para poder probarlo. En la página publicada sigue bloqueado.
   const EN_MI_COMPU = ['localhost', '127.0.0.1', '[::1]'].includes(globalThis.location?.hostname);
-  const PLAN = { premium: EN_MI_COMPU };
+  // Premium: en tu computadora siempre; en la web, si la cuenta tiene Premium
+  const PLAN = { get premium() { return EN_MI_COMPU || Boolean(window.CerebritoSesion?.premium); } };
   const RONDAS = 8;          // preguntas por partida (el ahorcado usa 5 palabras)
   const XP_ACIERTO = 10;
   const XP_FINAL = 20;       // por terminar una partida
