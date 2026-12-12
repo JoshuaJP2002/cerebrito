@@ -32,7 +32,9 @@ export function crearApp({
     contentSecurityPolicy: {
       directives: {
         'default-src': ["'self'"],
-        'style-src': ["'self'", 'https://accounts.google.com/gsi/style'],   // estilos del botón de Google
+        // Estilos: el botón de Google inserta estilos propios en la página, así que se permiten
+        // estilos en línea. Los SCRIPTS en línea siguen prohibidos (eso es lo que de verdad protege).
+        'style-src': ["'self'", "'unsafe-inline'", 'https://accounts.google.com/gsi/style'],
         'font-src': ["'self'"],                                   // las letras están en /fonts
         'img-src': ["'self'", 'data:', 'https://*.googleusercontent.com'],
         // Botón «Entrar con Google» (Google Identity Services)
