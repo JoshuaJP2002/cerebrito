@@ -21,11 +21,24 @@ export function crearApp({
   cuentas = {},            // { googleClienteId, verificarGoogle, limites }
   origenesPermitidos = [],
   confiarProxy = false,
+  dominioPrincipal = '',   // p. ej. 'holacerebrito.com': las otras direcciones mandan aquí
   limites = { general: 120, busquedas: 30 }
 }) {
   const app = express();
   app.disable('x-powered-by');
   if (confiarProxy) app.set('trust proxy', 1);
+
+  // Una sola dirección oficial: lo que llegue por *.onrender.com o por www. se manda al dominio principal
+  // (301 = permanente). /api/salud se deja pasar para las comprobaciones de Render.
+  if (dominioPrincipal) {
+    app.use((req, res, next) => {
+      const host = (req.hostname || '').toLowerCase();
+      const otraDireccion = host.endsWith('.onrender.com') || host === `www.${dominioPrincipal}`;
+      if (!otraDireccion || req.path === '/api/salud') return next();
+      if (req.method !== 'GET' && req.method !== 'HEAD') return res.status(421).json({ error: `Usa https://${dominioPrincipal}` });
+      res.redirect(301, `https://${dominioPrincipal}${req.originalUrl}`);
+    });
+  }
 
   // Cabeceras de seguridad (CSP permite solo lo que la app usa)
   app.use(helmet({

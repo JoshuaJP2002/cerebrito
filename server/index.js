@@ -45,6 +45,13 @@ const diccionario = crearDiccionario({
   maxDiarias: Number(process.env.MAX_PALABRAS_NUEVAS_DIA) || 300
 });
 
+function dominioDe(url) {
+  try {
+    const { hostname, protocol } = new URL(url || '');
+    return protocol === 'https:' && !hostname.endsWith('.onrender.com') ? hostname : '';
+  } catch { return ''; }
+}
+
 const app = crearApp({
   db,
   diccionario,
@@ -63,7 +70,9 @@ const app = crearApp({
   },
   origenesPermitidos: (process.env.ORIGENES_PERMITIDOS || '').split(',').map(s => s.trim()).filter(Boolean),
   // En Render (que define RENDER=true) siempre hay un proxy delante: así cada visitante tiene su propio límite de intentos
-  confiarProxy: process.env.CONFIAR_PROXY === 'true' || Boolean(process.env.RENDER)
+  confiarProxy: process.env.CONFIAR_PROXY === 'true' || Boolean(process.env.RENDER),
+  // En Render, la dirección de URL_PUBLICA es la oficial (la de onrender.com redirige a ella)
+  dominioPrincipal: process.env.RENDER ? dominioDe(process.env.URL_PUBLICA) : ''
 });
 
 const total = await db.contar();

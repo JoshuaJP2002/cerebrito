@@ -1063,7 +1063,7 @@ window.CerebritoJuegos = function crearJuegos({ $, esc, getJSON, estado, palabra
       setTimeout(() => { if (partida && ronda() === r && !partida.respondida) hablar?.(r.item.en, 'en-US'); }, 350);
       return;
     }
-git     if (partida?.juego !== 'dictado') return;
+    if (partida?.juego !== 'dictado') return;
     $('#jg-escribe', contenedor())?.focus({ preventScroll: true });
     const r = ronda();
     setTimeout(() => { if (partida && ronda() === r && !partida.respondida) hablar?.(r.palabra.palabra, 'es-ES'); }, 350);
