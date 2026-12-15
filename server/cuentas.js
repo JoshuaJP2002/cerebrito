@@ -520,7 +520,6 @@ export function crearRutasCuentas({ sql, googleClienteId = '', verificarGoogle =
     for (const [clave, valor] of Object.entries(entrada)) {
       if (!CLAVES_PROGRESO.includes(clave)) return res.status(400).json({ error: 'clave-no-permitida', mensaje: `No se puede guardar «${clave}».` });
       if (valor !== null && (typeof valor !== 'string' || valor.length > MAX_VALOR)) return res.status(400).json({ error: 'valor-invalido' });
-      if (valor !== null) { try { JSON.parse(valor); } catch { return res.status(400).json({ error: 'valor-invalido' }); } }
       limpio[clave] = valor;
     }
     const actual = await datos.progreso(p.id);

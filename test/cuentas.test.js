@@ -215,7 +215,9 @@ describe('cuentas', () => {
     assert.equal((await mama('PUT', `/perfiles/${id}/progreso`, { datos })).status, 200);
     assert.deepEqual((await mama('GET', `/perfiles/${id}/progreso`)).body.datos, datos);
     assert.equal((await mama('PUT', `/perfiles/${id}/progreso`, { datos: { 'cerebrito:tema': '"noche"' } })).status, 400, 'clave no permitida');
-    assert.equal((await mama('PUT', `/perfiles/${id}/progreso`, { datos: { favoritos: 'no es json' } })).status, 400);
+    assert.equal((await mama('PUT', `/perfiles/${id}/progreso`, { datos: { favoritos: 123 } })).status, 400, 'solo texto');
+    // Algunos ajustes se guardan como texto simple (ej. el tamaño de letra de los cuentos)
+    assert.equal((await mama('PUT', `/perfiles/${id}/progreso`, { datos: { 'cerebrito:cuentos-letra': 'grande' } })).status, 200);
     assert.equal((await mama('PUT', `/perfiles/${id}/progreso`, { datos: { favoritos: JSON.stringify('x'.repeat(100_001)) } })).status, 400);
     assert.equal((await mama('PUT', `/perfiles/${id}/progreso`, { datos: { favoritos: null } })).status, 200);
     assert.equal((await mama('GET', `/perfiles/${id}/progreso`)).body.datos.favoritos, undefined);

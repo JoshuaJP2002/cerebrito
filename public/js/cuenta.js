@@ -116,8 +116,8 @@ window.CerebritoCuenta = function crearCuenta(ctx) {
     if (llevarAvanceLocal) {
       const datos = Object.fromEntries(Object.entries(fotoLocal()).filter(([, v]) => v !== null));
       const r = await api('PUT', `/perfiles/${p.id}/progreso`, { datos });
-      if (!r.ok) { toast(r.body.mensaje || 'No se pudo pasar el avance. Intenta de nuevo.'); return; }
-      escribir(K_SYNC, JSON.stringify({ perfil: p.id, enviado: fotoLocal() }));
+      // Si falla, el perfil se usa igual: lo que no se envió queda pendiente y se reintenta solo
+      escribir(K_SYNC, JSON.stringify({ perfil: p.id, enviado: r.ok ? fotoLocal() : {} }));
     } else {
       vaciarLocal();
       escribir(K_SYNC, JSON.stringify({ perfil: p.id, enviado: {} }));
