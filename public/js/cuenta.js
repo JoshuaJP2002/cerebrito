@@ -16,7 +16,7 @@ window.CerebritoCuenta = function crearCuenta(ctx) {
   const K_SYNC = 'cerebrito:sync';            // lo último que se envió al servidor
   const K_INVITADO = 'cerebrito:invitado';    // respaldo del avance de invitado
 
-  const sesion = { listo: false, usuario: null, perfiles: [], perfil: null, config: { google: null, avatares: [], maxPerfiles: 6 } };
+  const sesion = { listo: false, usuario: null, perfiles: [], perfil: null, config: { google: null, avatares: [], perfiles: { gratis: 1, premium: 3 } } };
   window.CerebritoSesion = { get premium() { return Boolean(sesion.usuario?.premium); }, get usuario() { return sesion.usuario; }, get perfil() { return sesion.perfil; } };
   let vista = 'entrar';          // entrar | crear | olvide
   let tokenEnlace = null;        // token de un enlace del correo (se saca de la dirección enseguida)
@@ -300,7 +300,8 @@ window.CerebritoCuenta = function crearCuenta(ctx) {
   }
 
   function htmlPerfiles() {
-    const max = sesion.config.maxPerfiles || 6;
+    const max = sesion.usuario?.maxPerfiles || sesion.config.perfiles?.gratis || 1;
+    const premium = Boolean(sesion.usuario?.premium);
     return `
       <div class="ct-perfiles">
         ${sesion.perfiles.map(p => `
@@ -318,7 +319,16 @@ window.CerebritoCuenta = function crearCuenta(ctx) {
           <button type="button" class="ct-perfil-nuevo" data-ct-nuevo-perfil>
             <span class="ct-avatar" aria-hidden="true">➕</span><span class="ct-perfil-nombre">Agregar perfil</span>
           </button>` : ''}
+        ${sesion.perfiles.length >= max && !premium && !creandoPerfil ? `
+          <div class="ct-perfil-nuevo ct-perfil-premium" role="note">
+            <span class="ct-avatar" aria-hidden="true">🔒</span>
+            <span class="ct-perfil-nombre">Más perfiles</span>
+            <span class="jg-etiqueta premium">⭐ Premium</span>
+          </div>` : ''}
       </div>
+      <p class="ct-limite">${premium
+        ? `⭐ Tu cuenta Premium puede tener hasta ${max} perfiles (${sesion.perfiles.length} de ${max}).`
+        : `La cuenta gratis tiene ${max} perfil. Con <strong>Cerebrito Premium</strong> puedes tener hasta ${sesion.config.perfiles?.premium || 3}, uno para cada niño.`}</p>
       ${creandoPerfil ? htmlFormPerfil() : ''}
       ${sesion.perfiles.length ? `<button type="button" class="ct-enlace" data-ct-editando>${editando ? '✔️ Listo' : '✏️ Editar perfiles'}</button>` : ''}`;
   }

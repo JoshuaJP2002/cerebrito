@@ -21,7 +21,9 @@ import { crearCorreo } from './correo.js';
 export const COOKIE = 'cb_sesion';
 const DIAS_SESION = 30;
 const MAX_SESIONES = 10;
-const MAX_PERFILES = 6;
+// Perfiles por cuenta: la gratis tiene 1; Premium suma 2 más
+export const MAX_PERFILES_GRATIS = 1;
+export const MAX_PERFILES_PREMIUM = 3;
 export const AVATARES = ['🦊', '🐼', '🐯', '🦁', '🐸', '🐵', '🦄', '🐙', '🐢', '🦉', '🐬', '🐝', '🦖', '🐧', '🐱', '🐶', '🚀', '⚽', '🎨', '🌈'];
 // Lo único que se puede guardar como avance de un perfil (lo mismo que la app guarda en el dispositivo)
 export const CLAVES_PROGRESO = [
@@ -215,7 +217,9 @@ const quitarCookie = (req, res) => res.clearCookie(COOKIE, { httpOnly: true, sam
  * @param {Function} [o.verificarGoogle]  para las pruebas
  * @param {{ entrar?: number, ventanaMs?: number }} [o.limites]
  */
-export function crearRutasCuentas({ sql, googleClienteId = '', verificarGoogle = verificarTokenGoogle, correo = crearCorreo(), limites = {} }) {
+// premiumLocal: en tu computadora (localhost) todo es Premium para poder probarlo, igual que en el navegador.
+// Nunca se activa en Render.
+export function crearRutasCuentas({ sql, googleClienteId = '', verificarGoogle = verificarTokenGoogle, correo = crearCorreo(), limites = {}, premiumLocal = false }) {
   const datos = crearDatos(sql);
   const r = express.Router();
   r.use((req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
@@ -286,18 +290,26 @@ export function crearRutasCuentas({ sql, googleClienteId = '', verificarGoogle =
     ponerCookie(req, res, token);
   }
 
-  const publico = (u, perfiles) => ({
-    usuario: { email: u.email, nombre: u.nombre, premium: u.premium, conContrasena: Boolean(u.hash), conGoogle: Boolean(u.googleSub), verificado: u.verificado },
+  const esLocal = req => ['localhost', '127.0.0.1', '[::1]', '::1'].includes(req.hostname);
+  const esPremium = (u, req) => u.premium || (premiumLocal && esLocal(req));
+  const maxPerfiles = (u, req) => (esPremium(u, req) ? MAX_PERFILES_PREMIUM : MAX_PERFILES_GRATIS);
+
+  const publico = (u, perfiles, req) => ({
+    usuario: {
+      email: u.email, nombre: u.nombre, premium: esPremium(u, req), conContrasena: Boolean(u.hash), conGoogle: Boolean(u.googleSub),
+      verificado: u.verificado, maxPerfiles: maxPerfiles(u, req)
+    },
     perfiles
   });
 
   // ---------- Rutas ----------
-  r.get('/config', (req, res) => res.json({ google: googleClienteId || null, correo: correo.disponible, avatares: AVATARES, maxPerfiles: MAX_PERFILES }));
+  r.get('/config', (req, res) => res.json({ google: googleClienteId || null, correo: correo.disponible, avatares: AVATARES,
+    perfiles: { gratis: MAX_PERFILES_GRATIS, premium: MAX_PERFILES_PREMIUM } }));
 
   r.get('/yo', async (req, res) => {
     const s = await sesionActual(req);
     if (!s) return res.json({ usuario: null, perfiles: [] });
-    res.json(publico(s.usuario, await datos.perfiles(s.usuario.id)));
+    res.json(publico(s.usuario, await datos.perfiles(s.usuario.id), req));
   });
 
   r.post('/registro', limiteAcceso, async (req, res) => {
@@ -315,7 +327,7 @@ export function crearRutasCuentas({ sql, googleClienteId = '', verificarGoogle =
     await abrirSesion(req, res, id);
     await enviarVerificacion(id, email);
     const u = await datos.usuarioPorId(id);
-    res.status(201).json(publico(u, []));
+    res.status(201).json(publico(u, [], req));
   });
 
   r.post('/entrar', limiteAcceso, async (req, res) => {
@@ -333,7 +345,7 @@ export function crearRutasCuentas({ sql, googleClienteId = '', verificarGoogle =
     }
     fallosPorEmail.delete(email);
     await abrirSesion(req, res, u.id);
-    res.json(publico(u, await datos.perfiles(u.id)));
+    res.json(publico(u, await datos.perfiles(u.id), req));
   });
 
   r.post('/google', limiteAcceso, async (req, res) => {
@@ -360,7 +372,7 @@ export function crearRutasCuentas({ sql, googleClienteId = '', verificarGoogle =
       }
     }
     await abrirSesion(req, res, u.id);
-    res.json(publico(u, await datos.perfiles(u.id)));
+    res.json(publico(u, await datos.perfiles(u.id), req));
   });
 
   // ---------- Recuperar contraseña y confirmar el correo ----------
@@ -412,7 +424,7 @@ export function crearRutasCuentas({ sql, googleClienteId = '', verificarGoogle =
     await datos.marcarVerificado(id);              // quien abre el enlace demuestra que el correo es suyo
     await datos.borrarSesiones(id);                // se cierra la sesión en todos los dispositivos
     await abrirSesion(req, res, id);
-    res.json(publico(await datos.usuarioPorId(id), await datos.perfiles(id)));
+    res.json(publico(await datos.usuarioPorId(id), await datos.perfiles(id), req));
   });
 
   r.post('/verificar', limiteAcceso, async (req, res) => {
@@ -482,7 +494,12 @@ export function crearRutasCuentas({ sql, googleClienteId = '', verificarGoogle =
     const v = validarPerfil(req.body);
     if (v.error) return res.status(400).json({ error: 'perfil-invalido', mensaje: v.error });
     const actuales = await datos.perfiles(req.sesion.usuario.id);
-    if (actuales.length >= MAX_PERFILES) return res.status(400).json({ error: 'max-perfiles', mensaje: `Puedes tener hasta ${MAX_PERFILES} perfiles.` });
+    const max = maxPerfiles(req.sesion.usuario, req);
+    if (actuales.length >= max) {
+      return res.status(403).json(esPremium(req.sesion.usuario, req)
+        ? { error: 'max-perfiles', mensaje: `Tu cuenta Premium puede tener hasta ${MAX_PERFILES_PREMIUM} perfiles.` }
+        : { error: 'requiere-premium', mensaje: `La cuenta gratis tiene ${MAX_PERFILES_GRATIS} perfil. Con Premium puedes tener hasta ${MAX_PERFILES_PREMIUM}.` });
+    }
     res.status(201).json({ perfil: await datos.crearPerfil(req.sesion.usuario.id, v.nombre, v.avatar) });
   });
 

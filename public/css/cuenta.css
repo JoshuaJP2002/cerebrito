@@ -111,3 +111,9 @@ html[data-tema="noche"] .ct-privacidad { color: #C9C3E6; }
   border-radius: 14px; background: #FFF6D6; color: #6B5300; font-weight: 700; font-size: .9rem;
 }
 .ct-boton-enlace { display: block; text-align: center; text-decoration: none; margin-top: .5rem; }
+
+/* Límite de perfiles (gratis: 1 · Premium: 3) */
+.ct-perfil-premium { cursor: default; opacity: .85; text-align: center; }
+.ct-perfil-premium:hover { transform: none; }
+.ct-perfil-premium .ct-avatar { background: #FFF6D6; border-color: #F2CF63; }
+.ct-limite { text-align: center; font-size: .88rem; color: #6B6684; margin: -.2rem 0 1rem; }

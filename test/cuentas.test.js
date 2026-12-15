@@ -328,3 +328,42 @@ describe('recuperar contraseña y confirmar correo', () => {
     assert.match(res.headers.get('strict-transport-security') || '', /max-age=/);
   });
 });
+
+describe('perfiles: gratis 1, Premium 3', () => {
+  let ctx;
+  before(async () => { ctx = await iniciar(); });
+  after(() => { ctx.server.close(); ctx.db.cerrar(); });
+
+  test('la cuenta gratis solo puede tener 1 perfil', async () => {
+    const nav = ctx.navegador();
+    const r = await nav('POST', '/registro', { email: 'gratis@correo.com', contrasena: CLAVE, adulto: true });
+    assert.equal(r.body.usuario.maxPerfiles, 1);
+    assert.equal((await nav('POST', '/perfiles', { nombre: 'Uno', avatar: '🦊' })).status, 201);
+    const segundo = await nav('POST', '/perfiles', { nombre: 'Dos', avatar: '🐼' });
+    assert.equal(segundo.status, 403);
+    assert.equal(segundo.body.error, 'requiere-premium');
+  });
+
+  test('la cuenta Premium puede tener 3 perfiles (y no 4)', async () => {
+    const nav = ctx.navegador();
+    await nav('POST', '/registro', { email: 'premium@correo.com', contrasena: CLAVE, adulto: true });
+    await ctx.db.sql.ejecutar("UPDATE usuarios SET premium_hasta = datetime('now', '+30 days') WHERE email = 'premium@correo.com'");
+    assert.equal((await nav('GET', '/yo')).body.usuario.maxPerfiles, 3);
+    for (const [nombre, avatar] of [['Uno', '🦊'], ['Dos', '🐼'], ['Tres', '🐯']]) {
+      assert.equal((await nav('POST', '/perfiles', { nombre, avatar })).status, 201, nombre);
+    }
+    const cuarto = await nav('POST', '/perfiles', { nombre: 'Cuatro', avatar: '🦁' });
+    assert.equal(cuarto.status, 403);
+    assert.equal(cuarto.body.error, 'max-perfiles');
+  });
+
+  test('si el Premium vence, conserva sus perfiles pero no puede crear más', async () => {
+    const nav = ctx.navegador();
+    await nav('POST', '/entrar', { email: 'premium@correo.com', contrasena: CLAVE });
+    await ctx.db.sql.ejecutar("UPDATE usuarios SET premium_hasta = datetime('now', '-1 day') WHERE email = 'premium@correo.com'");
+    const yo = (await nav('GET', '/yo')).body;
+    assert.equal(yo.perfiles.length, 3, 'no se borra nada');
+    assert.equal(yo.usuario.premium, false);
+    assert.equal((await nav('POST', '/perfiles', { nombre: 'Otro', avatar: '🦁' })).status, 403);
+  });
+});

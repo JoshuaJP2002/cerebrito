@@ -53,6 +53,7 @@ const app = crearApp({
   admin: { clave: process.env.ADMIN_CLAVE || '', generar },
   cuentas: {
     googleClienteId: process.env.GOOGLE_CLIENT_ID || '',
+    premiumLocal: !process.env.RENDER,          // en tu computadora todo es Premium para probar
     correo: crearCorreo({
       apiKey: process.env.RESEND_API_KEY || '',
       remitente: process.env.CORREO_REMITENTE || '',
