@@ -101,3 +101,13 @@ html[data-tema="noche"] .ct-privacidad { color: #C9C3E6; }
   .ct-avatar { width: 4.2rem; height: 4.2rem; font-size: 2.3rem; }
   .ct-acciones .btn-soft { width: 100%; }
 }
+
+/* Recuperar contraseña y confirmar correo */
+.ct-olvide { align-self: flex-end; font-size: .88rem; margin: -.3rem 0 0; }
+.ct-volver-entrar { margin-top: 1rem; }
+.ct-exito { color: #1E7A55; background: #E3F8EE; border-radius: 12px; padding: .6rem .8rem; font-weight: 700; font-size: .92rem; }
+.ct-aviso-verificar {
+  display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-bottom: 1rem; padding: .7rem .9rem;
+  border-radius: 14px; background: #FFF6D6; color: #6B5300; font-weight: 700; font-size: .9rem;
+}
+.ct-boton-enlace { display: block; text-align: center; text-decoration: none; margin-top: .5rem; }

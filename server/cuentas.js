@@ -16,6 +16,7 @@ import {
   problemaContrasena, limpiarEmail, limpiarTexto
 } from './seguridad.js';
 import { verificarTokenGoogle } from './google.js';
+import { crearCorreo } from './correo.js';
 
 export const COOKIE = 'cb_sesion';
 const DIAS_SESION = 30;
@@ -59,6 +60,14 @@ export const ESQUEMA_CUENTAS = `
     creado     TEXT NOT NULL DEFAULT (datetime('now'))
   );
   CREATE INDEX IF NOT EXISTS idx_perfiles_usuario ON perfiles(usuario_id);
+  -- Enlaces de un solo uso que se mandan por correo (recuperar contraseña / confirmar correo)
+  CREATE TABLE IF NOT EXISTS tokens_correo (
+    token_hash TEXT PRIMARY KEY,                   -- SHA-256 del token (el token real solo va en el correo)
+    usuario_id INTEGER NOT NULL,
+    tipo       TEXT    NOT NULL,                   -- 'restablecer' o 'verificar'
+    expira     TEXT    NOT NULL,
+    usado      INTEGER NOT NULL DEFAULT 0
+  );
   CREATE TABLE IF NOT EXISTS progreso (
     perfil_id   INTEGER NOT NULL,
     clave       TEXT    NOT NULL,
@@ -154,9 +163,26 @@ function crearDatos(sql) {
       return Number((await uno('SELECT COALESCE(SUM(length(datos)), 0) AS n FROM progreso WHERE perfil_id = ?', [perfilId])).n);
     },
 
+    // Enlaces por correo
+    async crearTokenCorreo(usuarioId, tipo, tokenHash, minutos) {
+      await lote([
+        // Solo vale el enlace más reciente de cada tipo
+        { sql: 'DELETE FROM tokens_correo WHERE usuario_id = ? AND tipo = ?', args: [usuarioId, tipo] },
+        { sql: "DELETE FROM tokens_correo WHERE expira < datetime('now')", args: [] },
+        { sql: `INSERT INTO tokens_correo (token_hash, usuario_id, tipo, expira) VALUES (?, ?, ?, datetime('now', '+${Number(minutos)} minutes'))`, args: [tokenHash, usuarioId, tipo] }
+      ]);
+    },
+    /** Usa un enlace (una sola vez). Devuelve el id del usuario o null si no sirve. */
+    async usarTokenCorreo(tokenHash, tipo) {
+      const r = await ejecutar("UPDATE tokens_correo SET usado = 1 WHERE token_hash = ? AND tipo = ? AND usado = 0 AND expira > datetime('now') RETURNING usuario_id", [tokenHash, tipo]);
+      return r.rows[0] ? Number(r.rows[0].usuario_id) : null;
+    },
+    async marcarVerificado(id) { await ejecutar('UPDATE usuarios SET email_verificado = 1 WHERE id = ?', [id]); },
+
     // Borrar TODO lo de una persona
     async borrarUsuario(id) {
       await lote([
+        { sql: 'DELETE FROM tokens_correo WHERE usuario_id = ?', args: [id] },
         { sql: 'DELETE FROM progreso WHERE perfil_id IN (SELECT id FROM perfiles WHERE usuario_id = ?)', args: [id] },
         { sql: 'DELETE FROM perfiles WHERE usuario_id = ?', args: [id] },
         { sql: 'DELETE FROM sesiones WHERE usuario_id = ?', args: [id] },
@@ -189,7 +215,7 @@ const quitarCookie = (req, res) => res.clearCookie(COOKIE, { httpOnly: true, sam
  * @param {Function} [o.verificarGoogle]  para las pruebas
  * @param {{ entrar?: number, ventanaMs?: number }} [o.limites]
  */
-export function crearRutasCuentas({ sql, googleClienteId = '', verificarGoogle = verificarTokenGoogle, limites = {} }) {
+export function crearRutasCuentas({ sql, googleClienteId = '', verificarGoogle = verificarTokenGoogle, correo = crearCorreo(), limites = {} }) {
   const datos = crearDatos(sql);
   const r = express.Router();
   r.use((req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
@@ -237,31 +263,36 @@ export function crearRutasCuentas({ sql, googleClienteId = '', verificarGoogle =
     const usuario = await datos.usuarioPorId(Number(s.usuario_id));
     if (!usuario) return null;
     // Si le quedan menos de 15 días, se renueva (así no se cierra mientras se usa)
-    if (new Date(`${String(s.expira).replace(' ', 'T')}Z`) - Date.now() < 15 * 24 * 3600 * 1000) await datos.renovarSesion(h);
-    return { usuario, tokenHash: h };
+    const renovar = new Date(`${String(s.expira).replace(' ', 'T')}Z`) - Date.now() < 15 * 24 * 3600 * 1000;
+    if (renovar) await datos.renovarSesion(h);
+    return { usuario, tokenHash: h, token, renovar };
   }
   const requiereSesion = async (req, res, next) => {
     try {
       const s = await sesionActual(req);
       if (!s) return res.status(401).json({ error: 'sin-sesion', mensaje: 'Inicia sesión para continuar.' });
+      if (s.renovar) ponerCookie(req, res, s.token);       // la cookie también dura 30 días más
       req.sesion = s;
       next();
     } catch (err) { next(err); }
   };
 
   async function abrirSesion(req, res, usuarioId) {
+    // Si este navegador ya tenía otra sesión, se cierra: nunca queda un token viejo vivo
+    const anterior = leerCookie(req, COOKIE);
+    if (anterior && anterior.length <= 100) await datos.borrarSesion(huella(anterior));
     const token = nuevoToken();
     await datos.crearSesion(usuarioId, huella(token));
     ponerCookie(req, res, token);
   }
 
   const publico = (u, perfiles) => ({
-    usuario: { email: u.email, nombre: u.nombre, premium: u.premium, conContrasena: Boolean(u.hash), conGoogle: Boolean(u.googleSub) },
+    usuario: { email: u.email, nombre: u.nombre, premium: u.premium, conContrasena: Boolean(u.hash), conGoogle: Boolean(u.googleSub), verificado: u.verificado },
     perfiles
   });
 
   // ---------- Rutas ----------
-  r.get('/config', (req, res) => res.json({ google: googleClienteId || null, avatares: AVATARES, maxPerfiles: MAX_PERFILES }));
+  r.get('/config', (req, res) => res.json({ google: googleClienteId || null, correo: correo.disponible, avatares: AVATARES, maxPerfiles: MAX_PERFILES }));
 
   r.get('/yo', async (req, res) => {
     const s = await sesionActual(req);
@@ -282,6 +313,7 @@ export function crearRutasCuentas({ sql, googleClienteId = '', verificarGoogle =
     }
     const id = await datos.crearUsuario({ email, nombre, hash: await hashearContrasena(contrasena) });
     await abrirSesion(req, res, id);
+    await enviarVerificacion(id, email);
     const u = await datos.usuarioPorId(id);
     res.status(201).json(publico(u, []));
   });
@@ -329,6 +361,72 @@ export function crearRutasCuentas({ sql, googleClienteId = '', verificarGoogle =
     }
     await abrirSesion(req, res, u.id);
     res.json(publico(u, await datos.perfiles(u.id)));
+  });
+
+  // ---------- Recuperar contraseña y confirmar el correo ----------
+  async function enviarVerificacion(usuarioId, email) {
+    if (!correo.disponible) return;
+    const token = nuevoToken();
+    await datos.crearTokenCorreo(usuarioId, 'verificar', huella(token), 7 * 24 * 60);
+    await correo.verificar(email, token);
+  }
+
+  const pedidosPorEmail = new Map();     // máximo 3 correos de recuperación por hora a la misma dirección
+  const MSJ_OLVIDE = 'Si ese correo tiene una cuenta, te enviamos un enlace para crear una contraseña nueva. Revisa también la carpeta de spam.';
+
+  r.post('/olvide', limiteAcceso, async (req, res) => {
+    const email = limpiarEmail(req.body?.email);
+    if (!email) return res.status(400).json({ error: 'email-invalido', mensaje: 'Escribe un correo válido.' });
+    if (!correo.disponible) return res.status(503).json({ error: 'correo-apagado', mensaje: 'La recuperación por correo todavía no está disponible.' });
+    // La respuesta es SIEMPRE la misma: así no se puede averiguar quién tiene cuenta
+    res.json({ ok: true, mensaje: MSJ_OLVIDE });
+    const ahora = Date.now();
+    const lista = (pedidosPorEmail.get(email) || []).filter(t => ahora - t < 3600_000);
+    if (lista.length >= 3) return;
+    pedidosPorEmail.set(email, [...lista, ahora]);
+    if (pedidosPorEmail.size > 50_000) pedidosPorEmail.clear();
+    try {
+      const u = await datos.usuarioPorEmail(email);
+      if (!u) return;
+      const token = nuevoToken();
+      await datos.crearTokenCorreo(u.id, 'restablecer', huella(token), 30);
+      await correo.recuperar(email, token);
+    } catch (err) { console.warn('[CUENTAS] olvide:', err.message); }
+  });
+
+  const tokenValido = t => typeof t === 'string' && /^[A-Za-z0-9_-]{30,60}$/.test(t);
+
+  r.post('/restablecer', limiteAcceso, async (req, res) => {
+    const { token, contrasena } = req.body || {};
+    if (!tokenValido(token)) return res.status(400).json({ error: 'enlace-invalido', mensaje: 'El enlace no es válido o ya venció. Pide uno nuevo.' });
+    const id = await datos.usarTokenCorreo(huella(token), 'restablecer');
+    if (!id) return res.status(400).json({ error: 'enlace-invalido', mensaje: 'El enlace no es válido o ya venció. Pide uno nuevo.' });
+    const u = await datos.usuarioPorId(id);
+    const problema = problemaContrasena(contrasena, { email: u.email, nombre: u.nombre });
+    if (problema) {
+      // El enlace se gastó: se crea otro igual para que pueda corregir la contraseña sin pedir otro correo
+      await datos.crearTokenCorreo(id, 'restablecer', huella(token), 15);
+      return res.status(400).json({ error: 'contrasena-debil', mensaje: problema });
+    }
+    await datos.cambiarContrasena(id, await hashearContrasena(contrasena));
+    await datos.marcarVerificado(id);              // quien abre el enlace demuestra que el correo es suyo
+    await datos.borrarSesiones(id);                // se cierra la sesión en todos los dispositivos
+    await abrirSesion(req, res, id);
+    res.json(publico(await datos.usuarioPorId(id), await datos.perfiles(id)));
+  });
+
+  r.post('/verificar', limiteAcceso, async (req, res) => {
+    const { token } = req.body || {};
+    const id = tokenValido(token) ? await datos.usarTokenCorreo(huella(token), 'verificar') : null;
+    if (!id) return res.status(400).json({ error: 'enlace-invalido', mensaje: 'El enlace no es válido o ya venció.' });
+    await datos.marcarVerificado(id);
+    res.json({ ok: true });
+  });
+
+  r.post('/reenviar-verificacion', requiereSesion, limiteAcceso, async (req, res) => {
+    const u = req.sesion.usuario;
+    if (!u.verificado) await enviarVerificacion(u.id, u.email);
+    res.json({ ok: true });
   });
 
   r.post('/salir', async (req, res) => {

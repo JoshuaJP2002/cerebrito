@@ -36,7 +36,7 @@ export function crearApp({
         // estilos en línea. Los SCRIPTS en línea siguen prohibidos (eso es lo que de verdad protege).
         'style-src': ["'self'", "'unsafe-inline'", 'https://accounts.google.com/gsi/style'],
         'font-src': ["'self'"],                                   // las letras están en /fonts
-        'img-src': ["'self'", 'data:', 'https://*.googleusercontent.com'],
+        'img-src': ["'self'", 'data:'],
         // Botón «Entrar con Google» (Google Identity Services)
         'script-src': ["'self'", 'https://accounts.google.com/gsi/client'],
         'frame-src': ['https://www.openstreetmap.org', 'https://accounts.google.com/gsi/'],   // mapa de cada país + Google
@@ -47,6 +47,11 @@ export function crearApp({
     referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
     crossOriginOpenerPolicy: { policy: 'same-origin-allow-popups' }
   }));
+  // La página no puede usar cámara, micrófono, ubicación, pagos, etc. (aunque alguien lo intente)
+  app.use((req, res, next) => {
+    res.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=(), usb=(), serial=(), bluetooth=(), interest-cohort=()');
+    next();
+  });
 
   // CORS solo para los dominios configurados (ej. tu GitHub Pages)
   app.use('/api', (req, res, next) => {

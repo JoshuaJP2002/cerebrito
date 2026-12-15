@@ -29,6 +29,15 @@ function tokenGoogle(datos = {}, { kid = 'llave-1', llave = privateKey } = {}) {
 }
 const obtenerLlaves = async () => [JWK];
 
+// Correo de mentira: guarda los enlaces en vez de enviarlos
+const enviados = [];
+const correoFalso = {
+  disponible: true,
+  recuperar: async (para, token) => { enviados.push({ tipo: 'restablecer', para, token }); return true; },
+  verificar: async (para, token) => { enviados.push({ tipo: 'verificar', para, token }); return true; }
+};
+const ultimo = (tipo, para) => [...enviados].reverse().find(e => e.tipo === tipo && e.para === para);
+
 async function iniciar() {
   const db = await abrirBaseDeDatos({ url: urlTemporal() });
   const diccionario = crearDiccionario({ db, generar: null });
@@ -37,6 +46,7 @@ async function iniciar() {
     cuentas: {
       googleClienteId: CLIENTE,
       verificarGoogle: (cred, o) => verificarTokenGoogle(cred, { ...o, obtenerLlaves }),
+      correo: correoFalso,
       limites: { entrar: 1000 }
     }
   });
@@ -239,5 +249,80 @@ describe('cuentas', () => {
   test('una cookie inventada no abre ninguna sesión', async () => {
     const res = await fetch(`http://127.0.0.1:${ctx.server.address().port}/api/cuentas/yo`, { headers: { Cookie: 'cb_sesion=inventada' } });
     assert.equal((await res.json()).usuario, null);
+  });
+});
+
+describe('recuperar contraseña y confirmar correo', () => {
+  let ctx;
+  before(async () => { ctx = await iniciar(); });
+  after(() => { ctx.server.close(); ctx.db.cerrar(); });
+
+  test('al registrarse llega el enlace para confirmar el correo, y sirve una sola vez', async () => {
+    const nav = ctx.navegador();
+    const r = await nav('POST', '/registro', { email: 'nuevo@correo.com', contrasena: CLAVE, adulto: true });
+    assert.equal(r.body.usuario.verificado, false);
+    const { token } = ultimo('verificar', 'nuevo@correo.com');
+    assert.equal((await nav('POST', '/verificar', { token })).status, 200);
+    assert.equal((await nav('GET', '/yo')).body.usuario.verificado, true);
+    assert.equal((await nav('POST', '/verificar', { token })).status, 400, 'el mismo enlace no sirve dos veces');
+  });
+
+  test('«olvidé mi contraseña» responde igual exista o no el correo', async () => {
+    const nav = ctx.navegador();
+    const antes = enviados.length;
+    const existe = await nav('POST', '/olvide', { email: 'nuevo@correo.com' });
+    const noExiste = await nav('POST', '/olvide', { email: 'fantasma@correo.com' });
+    assert.equal(existe.status, 200);
+    assert.deepEqual(existe.body, noExiste.body);
+    await new Promise(r => setTimeout(r, 400));          // el correo se envía después de responder
+    assert.equal(enviados.length, antes + 1, 'solo se envió al correo que sí existe');
+  });
+
+  test('restablecer: cambia la contraseña, cierra las otras sesiones y el enlace no se reutiliza', async () => {
+    const viejo = ctx.navegador();
+    await viejo('POST', '/entrar', { email: 'nuevo@correo.com', contrasena: CLAVE });
+    await ctx.navegador()('POST', '/olvide', { email: 'nuevo@correo.com' });
+    await new Promise(r => setTimeout(r, 400));
+    const { token } = ultimo('restablecer', 'nuevo@correo.com');
+    const nav = ctx.navegador();
+    // Contraseña débil: error, pero el enlace sigue sirviendo para corregirla
+    assert.equal((await nav('POST', '/restablecer', { token, contrasena: '123' })).status, 400);
+    const nueva = 'mi nueva frase secreta larga';
+    const r = await nav('POST', '/restablecer', { token, contrasena: nueva });
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    assert.equal((await nav('GET', '/yo')).body.usuario.email, 'nuevo@correo.com', 'queda dentro con la nueva');
+    assert.equal((await viejo('GET', '/yo')).body.usuario, null, 'la sesión vieja se cerró');
+    assert.equal((await ctx.navegador()('POST', '/entrar', { email: 'nuevo@correo.com', contrasena: CLAVE })).status, 401);
+    assert.equal((await ctx.navegador()('POST', '/entrar', { email: 'nuevo@correo.com', contrasena: nueva })).status, 200);
+    assert.equal((await ctx.navegador()('POST', '/restablecer', { token, contrasena: 'otra frase distinta larga' })).status, 400, 'enlace gastado');
+    assert.equal((await ctx.navegador()('POST', '/restablecer', { token: 'x'.repeat(43), contrasena: nueva })).status, 400, 'enlace inventado');
+  });
+
+  test('solo 3 correos de recuperación por hora a la misma dirección', async () => {
+    const antes = enviados.filter(e => e.para === 'mama2@correo.com').length;
+    await ctx.navegador()('POST', '/registro', { email: 'mama2@correo.com', contrasena: CLAVE, adulto: true });
+    for (let i = 0; i < 5; i++) await ctx.navegador()('POST', '/olvide', { email: 'mama2@correo.com' });
+    await new Promise(r => setTimeout(r, 500));
+    const recuperar = enviados.filter(e => e.para === 'mama2@correo.com' && e.tipo === 'restablecer').length;
+    assert.equal(recuperar, 3);
+    assert.ok(antes >= 0);
+  });
+
+  test('al entrar se cierra la sesión anterior de ese navegador', async () => {
+    const nav = ctx.navegador();
+    await nav('POST', '/entrar', { email: 'mama2@correo.com', contrasena: CLAVE });
+    const antes = Number((await ctx.db.sql.uno('SELECT COUNT(*) AS n FROM sesiones')).n);
+    await nav('POST', '/entrar', { email: 'mama2@correo.com', contrasena: CLAVE });
+    const despues = Number((await ctx.db.sql.uno('SELECT COUNT(*) AS n FROM sesiones')).n);
+    assert.equal(despues, antes, 'no se acumulan sesiones viejas');
+  });
+
+  test('cabeceras de seguridad', async () => {
+    const res = await fetch(`http://127.0.0.1:${ctx.server.address().port}/`);
+    assert.match(res.headers.get('permissions-policy'), /camera=\(\)/);
+    assert.match(res.headers.get('content-security-policy'), /script-src 'self' https:\/\/accounts\.google\.com\/gsi\/client/);
+    assert.ok(!/script-src[^;]*unsafe-inline/.test(res.headers.get('content-security-policy')), 'nunca scripts en línea');
+    assert.equal(res.headers.get('x-powered-by'), null);
+    assert.match(res.headers.get('strict-transport-security') || '', /max-age=/);
   });
 });

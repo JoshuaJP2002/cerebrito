@@ -18,7 +18,9 @@ window.CerebritoCuenta = function crearCuenta(ctx) {
 
   const sesion = { listo: false, usuario: null, perfiles: [], perfil: null, config: { google: null, avatares: [], maxPerfiles: 6 } };
   window.CerebritoSesion = { get premium() { return Boolean(sesion.usuario?.premium); }, get usuario() { return sesion.usuario; }, get perfil() { return sesion.perfil; } };
-  let vista = 'entrar';          // entrar | crear
+  let vista = 'entrar';          // entrar | crear | olvide
+  let tokenEnlace = null;        // token de un enlace del correo (se saca de la dirección enseguida)
+  let modoEnlace = null;         // 'restablecer' | 'verificar'
   let editando = false;          // modo editar perfiles
   let creandoPerfil = false;
   let googleCargado = null;
@@ -180,9 +182,17 @@ window.CerebritoCuenta = function crearCuenta(ctx) {
   // =========================================================
   //  PANTALLA #/cuenta
   // =========================================================
-  function mostrar() {
+  function mostrar(ruta = 'cuenta', param = '') {
     document.title = 'Mi cuenta · Cerebrito';
     const cont = $('#cuenta');
+    // Enlaces del correo: el token se guarda en memoria y se quita de la barra de direcciones
+    if ((ruta === 'restablecer' || ruta === 'verificar') && /^[A-Za-z0-9_-]{30,60}$/.test(param)) {
+      tokenEnlace = param;
+      modoEnlace = ruta;
+      history.replaceState(null, '', `${location.pathname}#/cuenta`);
+    }
+    if (modoEnlace === 'restablecer') { cont.innerHTML = htmlRestablecer(); $('#ct-clave')?.focus(); return; }
+    if (modoEnlace === 'verificar') { verificarCorreo(cont); return; }
     if (!sesion.listo) { cont.innerHTML = '<div class="loading">Cargando<span class="dots"></span></div>'; return; }
     if (location.protocol === 'file:') {
       cont.innerHTML = `<div class="cu-cuenta-tarjeta">${mascota('confundido', 'Las cuentas funcionan cuando Cerebrito se abre desde el servidor.')}</div>`;
@@ -204,7 +214,50 @@ window.CerebritoCuenta = function crearCuenta(ctx) {
       </div>`;
   }
 
+  function htmlOlvide() {
+    return `
+      <div class="ct-tarjeta">
+        <div class="ct-cabeza"><h1>¿Olvidaste tu contraseña?</h1>
+          <p>Escribe el correo de tu cuenta y te enviaremos un enlace para crear una nueva.</p></div>
+        <form class="ct-form" id="ct-form-olvide" novalidate>
+          <div class="ct-campo"><label for="ct-email">Correo</label>
+            <input id="ct-email" name="email" type="email" autocomplete="email" required maxlength="254" inputmode="email"></div>
+          <p class="ct-error" id="ct-error" role="alert" hidden></p>
+          <p class="ct-exito" id="ct-exito" role="status" hidden></p>
+          <button type="submit" class="btn-primary">Enviar enlace</button>
+        </form>
+        <button type="button" class="ct-enlace ct-volver-entrar" data-ct-vista="entrar">← Volver a entrar</button>
+      </div>`;
+  }
+
+  function htmlRestablecer() {
+    return `
+      <div class="ct-tarjeta">
+        <div class="ct-cabeza"><h1>Crea tu contraseña nueva</h1>
+          <p>Al guardarla se cerrará la sesión en todos tus otros dispositivos.</p></div>
+        <form class="ct-form" id="ct-form-restablecer" novalidate>
+          ${campoContrasena('ct-clave', 'Contraseña nueva', 'new-password', 'Mínimo 10 caracteres. Consejo: usa una frase.')}
+          <p class="ct-error" id="ct-error" role="alert" hidden></p>
+          <button type="submit" class="btn-primary">Guardar y entrar</button>
+        </form>
+      </div>`;
+  }
+
+  async function verificarCorreo(cont) {
+    cont.innerHTML = '<div class="loading">Confirmando tu correo<span class="dots"></span></div>';
+    const r = await api('POST', '/verificar', { token: tokenEnlace });
+    tokenEnlace = null;
+    modoEnlace = null;
+    if (sesion.usuario && r.ok) sesion.usuario.verificado = true;
+    cont.innerHTML = `
+      <div class="ct-tarjeta"><div class="ct-cabeza">
+        <h1>${r.ok ? '✅ ¡Correo confirmado!' : '😕 Enlace vencido'}</h1>
+        <p>${r.ok ? 'Gracias. Tu cuenta quedó más protegida.' : esc(r.body.mensaje || 'El enlace no es válido o ya venció.')}</p>
+      </div><a class="btn-primary ct-boton-enlace" href="#/cuenta">Ir a mi cuenta</a></div>`;
+  }
+
   function htmlSinSesion() {
+    if (vista === 'olvide') return htmlOlvide();
     const crear = vista === 'crear';
     return `
       <div class="ct-tarjeta">
@@ -234,6 +287,7 @@ window.CerebritoCuenta = function crearCuenta(ctx) {
             <div class="ct-campo"><label for="ct-email">Correo</label>
               <input id="ct-email" name="email" type="email" autocomplete="username" required maxlength="254" inputmode="email"></div>
             ${campoContrasena('ct-clave', 'Contraseña', 'current-password')}
+            ${sesion.config.correo ? '<button type="button" class="ct-enlace ct-olvide" data-ct-vista="olvide">¿Olvidaste tu contraseña?</button>' : ''}
             <p class="ct-error" id="ct-error" role="alert" hidden></p>
             <button type="submit" class="btn-primary">Entrar</button>
           </form>`}
@@ -300,6 +354,9 @@ window.CerebritoCuenta = function crearCuenta(ctx) {
       </div>
       <div class="ct-tarjeta ancha ct-ajustes">
         <h2>⚙️ Cuenta</h2>
+        ${!u.verificado && sesion.config.correo ? `
+          <div class="ct-aviso-verificar">📬 Confirma tu correo para poder recuperar tu cuenta si olvidas la contraseña.
+            <button type="button" class="ct-mini" data-ct-accion="reenviar">Reenviar el correo</button></div>` : ''}
         <dl class="ct-datos">
           <div><dt>Correo</dt><dd>${esc(u.email)}</dd></div>
           <div><dt>Plan</dt><dd>${u.premium ? '⭐ Premium' : 'Gratis'}</dd></div>
@@ -379,6 +436,21 @@ window.CerebritoCuenta = function crearCuenta(ctx) {
           : await api('POST', '/registro', { email: d.email, contrasena: d.contrasena, nombre: d.nombre, adulto: Boolean(d.adulto) });
         if (!r.ok) return mostrarError('ct-error', r.body.mensaje || 'No se pudo. Intenta de nuevo.');
         await despuesDeEntrar(r.body);
+      } else if (f.id === 'ct-form-olvide') {
+        if (!d.email) return mostrarError('ct-error', 'Escribe tu correo.');
+        const r = await api('POST', '/olvide', { email: d.email });
+        if (!r.ok) return mostrarError('ct-error', r.body.mensaje || 'No se pudo. Intenta de nuevo.');
+        mostrarError('ct-error', '');
+        const ok = $('#ct-exito');
+        ok.textContent = `📬 ${r.body.mensaje}`;
+        ok.hidden = false;
+      } else if (f.id === 'ct-form-restablecer') {
+        const r = await api('POST', '/restablecer', { token: tokenEnlace, contrasena: d.contrasena });
+        if (!r.ok) return mostrarError('ct-error', r.body.mensaje || 'No se pudo cambiar la contraseña.');
+        tokenEnlace = null;
+        modoEnlace = null;
+        toast('🔑 ¡Contraseña nueva guardada!');
+        await despuesDeEntrar(r.body);
       } else if (f.id === 'ct-form-perfil') {
         const id = f.dataset.id;
         const r = id
@@ -455,6 +527,9 @@ window.CerebritoCuenta = function crearCuenta(ctx) {
         return;
       }
       mostrar();
+    } else if (d.ctAccion === 'reenviar') {
+      await api('POST', '/reenviar-verificacion');
+      toast('📬 Te enviamos el correo otra vez. Revisa también la carpeta de spam.');
     } else if (d.ctAccion === 'salir') await salir();
     else if (d.ctAccion === 'salir-todos') { if (confirm('¿Cerrar la sesión en todos los dispositivos, incluido este?')) await salir({ todos: true }); }
     else if (d.ctAccion === 'contrasena') {

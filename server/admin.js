@@ -19,6 +19,14 @@ export function crearRutasAdmin({ db, indice = null, generar = null, clave = '' 
     windowMs: 60_000, limit: 40, standardHeaders: 'draft-7', legacyHeaders: false,
     message: { error: 'demasiadas-peticiones', mensaje: 'Demasiados intentos. Espera un minuto.' }
   }));
+  // Y contra quien intente adivinar la contraseña: 10 intentos FALLIDOS cada 15 minutos por IP
+  const fallidos = rateLimit({
+    windowMs: 15 * 60_000, limit: 10, standardHeaders: 'draft-7', legacyHeaders: false,
+    requestWasSuccessful: (req, res) => res.statusCode !== 401,
+    skipSuccessfulRequests: true,
+    message: { error: 'demasiados-intentos', mensaje: 'Demasiados intentos fallidos. Espera 15 minutos.' }
+  });
+  r.use(fallidos);
   r.use((req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
   r.use(express.json({ limit: '50kb' }));
 

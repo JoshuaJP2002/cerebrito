@@ -5,6 +5,7 @@ import { crearGeneradorIA } from './ia.js';
 import { crearApp } from './app.js';
 import { cargarSemilla } from './semilla.js';
 import { crearIndice } from './indice.js';
+import { crearCorreo } from './correo.js';
 import { crearCategorias } from './categorias.js';
 
 // Lee el archivo .env si existe (Node 22+ lo trae incluido)
@@ -50,9 +51,18 @@ const app = crearApp({
   indice,
   categorias: crearCategorias({ ruta: new URL('../data/palabras-comunes.txt', import.meta.url) }),
   admin: { clave: process.env.ADMIN_CLAVE || '', generar },
-  cuentas: { googleClienteId: process.env.GOOGLE_CLIENT_ID || '' },
+  cuentas: {
+    googleClienteId: process.env.GOOGLE_CLIENT_ID || '',
+    correo: crearCorreo({
+      apiKey: process.env.RESEND_API_KEY || '',
+      remitente: process.env.CORREO_REMITENTE || '',
+      // Render define RENDER_EXTERNAL_URL solo; en tu computadora se usa localhost
+      urlPublica: process.env.URL_PUBLICA || process.env.RENDER_EXTERNAL_URL || `http://localhost:${PUERTO}`
+    })
+  },
   origenesPermitidos: (process.env.ORIGENES_PERMITIDOS || '').split(',').map(s => s.trim()).filter(Boolean),
-  confiarProxy: process.env.CONFIAR_PROXY === 'true'
+  // En Render (que define RENDER=true) siempre hay un proxy delante: así cada visitante tiene su propio límite de intentos
+  confiarProxy: process.env.CONFIAR_PROXY === 'true' || Boolean(process.env.RENDER)
 });
 
 const total = await db.contar();
@@ -66,6 +76,9 @@ app.listen(PUERTO, () => {
   console.log(process.env.GOOGLE_CLIENT_ID
     ? '🔑 Entrar con Google: activado'
     : '🔑 Entrar con Google: apagado (define GOOGLE_CLIENT_ID para activarlo)');
+  console.log(process.env.RESEND_API_KEY
+    ? '📧 Correos (recuperar contraseña): activados'
+    : '📧 Correos: apagados (define RESEND_API_KEY, CORREO_REMITENTE y URL_PUBLICA). En localhost los enlaces salen aquí en la consola.');
   console.log(generar
     ? `🤖 IA activada con el modelo ${process.env.MODELO_IA || 'claude-haiku-5-5'}`
     : '⚠️  Sin ANTHROPIC_API_KEY: solo se mostrarán las palabras guardadas.');

@@ -834,7 +834,7 @@
     let hash = '';
     try { hash = decodeURIComponent(location.hash.slice(1)); } catch { hash = ''; }
     const [, view = '', param = ''] = hash.split('/');
-    const known = { '': 'inicio', palabra: 'inicio', buscar: 'inicio', explorar: 'explorar', favoritos: 'favoritos', paises: 'paises', pais: 'pais', juegos: 'juegos', cuentos: 'cuentos', cuento: 'cuentos', estudio: 'estudio', cuenta: 'cuenta' };
+    const known = { '': 'inicio', palabra: 'inicio', buscar: 'inicio', explorar: 'explorar', favoritos: 'favoritos', paises: 'paises', pais: 'pais', juegos: 'juegos', cuentos: 'cuentos', cuento: 'cuentos', estudio: 'estudio', cuenta: 'cuenta', restablecer: 'cuenta', verificar: 'cuenta' };
     const v = known[view] || 'inicio';
     state.vista = v;
 
@@ -854,7 +854,7 @@
     } else if (v === 'juegos') {
       juegos?.mostrar();
     } else if (v === 'cuenta') {
-      cuenta?.mostrar();
+      cuenta?.mostrar(view, param);
     } else if (v === 'estudio') {
       estudio?.mostrar(param, hash.split('/')[3] || '');
     } else if (v === 'cuentos') {
