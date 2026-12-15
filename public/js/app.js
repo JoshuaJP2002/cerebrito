@@ -836,6 +836,12 @@
     const [, view = '', param = ''] = hash.split('/');
     const known = { '': 'inicio', palabra: 'inicio', buscar: 'inicio', explorar: 'explorar', favoritos: 'favoritos', paises: 'paises', pais: 'pais', juegos: 'juegos', cuentos: 'cuentos', cuento: 'cuentos', estudio: 'estudio', cuenta: 'cuenta', restablecer: 'cuenta', verificar: 'cuenta' };
     const v = known[view] || 'inicio';
+    // Los invitados solo usan el diccionario y los países: lo demás pide iniciar sesión
+    if (cuenta && !cuenta.puedeEntrar(v)) {
+      cuenta.pedirSesion(v, location.hash);
+      history.replaceState(null, '', `${location.pathname}#/`);
+      return route();
+    }
     state.vista = v;
 
     $$('.view').forEach(s => { s.hidden = s.id !== `view-${v}`; });
@@ -1132,5 +1138,6 @@
     renderMode();
     route();
     document.documentElement.classList.remove('cargando');
+    cuenta?.bienvenida();
   })();
 })();

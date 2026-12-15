@@ -117,3 +117,14 @@ html[data-tema="noche"] .ct-privacidad { color: #C9C3E6; }
 .ct-perfil-premium:hover { transform: none; }
 .ct-perfil-premium .ct-avatar { background: #FFF6D6; border-color: #F2CF63; }
 .ct-limite { text-align: center; font-size: .88rem; color: #6B6684; margin: -.2rem 0 1rem; }
+
+/* Ventana para iniciar sesión (bienvenida y secciones con cuenta) */
+.ct-ventana { width: min(480px, calc(100vw - 1.5rem)); background: transparent; box-shadow: none; overflow: visible; }
+.ct-ventana .ct-tarjeta { margin: 0; max-height: min(88vh, 900px); overflow-y: auto; position: relative; }
+.ct-ventana .ct-cabeza h1 { font-size: clamp(1.3rem, 4.5vw, 1.7rem); }
+.ct-cerrar {
+  position: absolute; top: .8rem; right: .8rem; width: 2.4rem; height: 2.4rem; border-radius: 50%;
+  background: #F3F0FF; font-weight: 800; color: #3E3A56;
+}
+.ct-cerrar:hover { background: #E6E0FA; }
+.ct-invitado button.ct-enlace { font-size: 1rem; }

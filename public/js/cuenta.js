@@ -15,6 +15,11 @@ window.CerebritoCuenta = function crearCuenta(ctx) {
   const K_PERFIL = 'cerebrito:perfil';        // perfil activo en este dispositivo
   const K_SYNC = 'cerebrito:sync';            // lo último que se envió al servidor
   const K_INVITADO = 'cerebrito:invitado';    // respaldo del avance de invitado
+  const K_DESTINO = 'cerebrito:destino';      // sección a la que quería ir antes de iniciar sesión
+  const K_BIENVENIDA = 'cerebrito:bienvenida-vista';
+  // Lo que un invitado puede usar: el diccionario (buscar y explorar) y los países
+  const LIBRES = ['inicio', 'explorar', 'paises', 'pais', 'cuenta'];
+  const NOMBRES = { juegos: '🎮 Juegos', estudio: '📚 Estudio', cuentos: '📖 Cuentos', favoritos: '💖 Favoritos' };
 
   const sesion = { listo: false, usuario: null, perfiles: [], perfil: null, config: { google: null, avatares: [], perfiles: { gratis: 1, premium: 3 } } };
   window.CerebritoSesion = { get premium() { return Boolean(sesion.usuario?.premium); }, get usuario() { return sesion.usuario; }, get perfil() { return sesion.perfil; } };
@@ -125,9 +130,17 @@ window.CerebritoCuenta = function crearCuenta(ctx) {
       await traerCambios();
     }
     escribir(K_PERFIL, JSON.stringify(p));
-    location.hash = '#/';
+    location.hash = destinoGuardado() || '#/';
     location.reload();
   }
+
+  // ---------- A dónde ir después de iniciar sesión ----------
+  function destinoGuardado() {
+    let d = '';
+    try { d = sessionStorage.getItem(K_DESTINO) || ''; sessionStorage.removeItem(K_DESTINO); } catch { /* nada */ }
+    return /^#\/[a-z]/.test(d) ? d : '';
+  }
+  const guardarDestino = d => { try { sessionStorage.setItem(K_DESTINO, d); } catch { /* nada */ } };
 
   async function salir({ todos = false } = {}) {
     await enviarCambios();
@@ -144,7 +157,7 @@ window.CerebritoCuenta = function crearCuenta(ctx) {
     if (location.protocol === 'file:') { sesion.listo = true; return; }
     try {
       const [config, yo] = await Promise.all([api('GET', '/config'), api('GET', '/yo')]);
-      if (config.ok) sesion.config = config.body;
+      if (config.ok) { sesion.config = config.body; sesion.servidor = true; }
       sesion.usuario = yo.body.usuario || null;
       sesion.perfiles = yo.body.perfiles || [];
     } catch { sesion.listo = true; pintarBoton(); return; }   // sin servidor: modo invitado
@@ -256,15 +269,16 @@ window.CerebritoCuenta = function crearCuenta(ctx) {
       </div><a class="btn-primary ct-boton-enlace" href="#/cuenta">Ir a mi cuenta</a></div>`;
   }
 
-  function htmlSinSesion() {
+  function htmlSinSesion({ enVentana = false, titulo = 'Tu cuenta de Cerebrito', texto = 'Guarda el avance de cada niño en la nube y úsalo en cualquier dispositivo.', estado = 'saludo' } = {}) {
     if (vista === 'olvide') return htmlOlvide();
     const crear = vista === 'crear';
     return `
-      <div class="ct-tarjeta">
+      <div class="ct-tarjeta${enVentana ? ' en-ventana' : ''}">
+        ${enVentana ? '<button type="button" class="ct-cerrar" data-ct-cerrar-ventana aria-label="Cerrar">✕</button>' : ''}
         <div class="ct-cabeza">
-          <div class="ct-mascota" aria-hidden="true">${window.Mascota ? window.Mascota.svg('saludo', { tamano: 84 }) : '🧠'}</div>
-          <h1>Tu cuenta de Cerebrito</h1>
-          <p>Guarda el avance de cada niño en la nube y úsalo en cualquier dispositivo.</p>
+          <div class="ct-mascota" aria-hidden="true">${window.Mascota ? window.Mascota.svg(estado, { tamano: 84 }) : '🧠'}</div>
+          <h1 id="${enVentana ? 'ct-ventana-titulo' : 'ct-titulo'}">${titulo}</h1>
+          <p>${texto}</p>
         </div>
         <div class="ct-pestanas" role="tablist">
           <button type="button" role="tab" class="${crear ? '' : 'on'}" aria-selected="${!crear}" data-ct-vista="entrar">Entrar</button>
@@ -292,8 +306,8 @@ window.CerebritoCuenta = function crearCuenta(ctx) {
             <button type="submit" class="btn-primary">Entrar</button>
           </form>`}
         <div class="ct-invitado">
-          <a href="#/">Seguir como invitado →</a>
-          <small>Como invitado, tu avance se guarda solo en este dispositivo.</small>
+          ${enVentana ? '<button type="button" class="ct-enlace" data-ct-invitado>Continuar como invitado →</button>' : '<a href="#/">Continuar como invitado →</a>'}
+          <small>Como invitado puedes usar el diccionario y los países. Tu avance se guarda solo en este dispositivo.</small>
         </div>
       </div>
       <p class="ct-privacidad">🔒 Tu contraseña se guarda cifrada y nunca la vemos. No pedimos datos de los niños.</p>`;
@@ -389,6 +403,72 @@ window.CerebritoCuenta = function crearCuenta(ctx) {
     e.hidden = !msg;
   }
 
+  // =========================================================
+  //  VENTANA PARA INICIAR SESIÓN (bienvenida y secciones con cuenta)
+  // =========================================================
+  let ventanaOpciones = null;
+
+  function ventanaCuenta() {
+    let dlg = $('#ventana-cuenta');
+    if (!dlg) {
+      dlg = document.createElement('dialog');
+      dlg.id = 'ventana-cuenta';
+      dlg.className = 'ventana ct-ventana';
+      dlg.setAttribute('aria-labelledby', 'ct-ventana-titulo');
+      document.body.appendChild(dlg);
+      dlg.addEventListener('close', () => { try { sessionStorage.setItem(K_BIENVENIDA, '1'); } catch { /* nada */ } });
+      dlg.addEventListener('click', e => { if (e.target === dlg) dlg.close(); });     // tocar fuera la cierra
+    }
+    return dlg;
+  }
+
+  function pintarVentana() {
+    const dlg = ventanaCuenta();
+    // La pantalla de cuenta (oculta) se vacía para que no haya dos formularios con los mismos ids
+    const pagina = $('#cuenta');
+    if (pagina && !dlg.contains(pagina)) pagina.innerHTML = '';
+    dlg.innerHTML = htmlSinSesion({ enVentana: true, ...ventanaOpciones });
+    montarGoogle();
+  }
+
+  function abrirVentana(opciones) {
+    if (sesion.usuario || !sesion.servidor) return;
+    ventanaOpciones = opciones;
+    vista = 'entrar';
+    const dlg = ventanaCuenta();
+    pintarVentana();
+    if (!dlg.open) dlg.showModal();
+  }
+
+  /** ¿Puede entrar a esta sección? Los invitados solo usan el diccionario y los países. */
+  function puedeEntrar(seccion) {
+    return !sesion.servidor || Boolean(sesion.usuario) || LIBRES.includes(seccion);
+  }
+
+  /** Se llama cuando un invitado intenta entrar a una sección con cuenta. */
+  function pedirSesion(seccion, destino) {
+    guardarDestino(destino);
+    abrirVentana({
+      titulo: `🔒 Inicia sesión para entrar a ${NOMBRES[seccion] || 'esta sección'}`,
+      texto: 'Debes iniciar sesión para entrar a este apartado. Como invitado puedes usar el diccionario y los países.',
+      estado: 'pensando'
+    });
+  }
+
+  /** Ventana de bienvenida: una vez por visita, si no hay sesión. */
+  function bienvenida() {
+    let vista1 = false;
+    try { vista1 = sessionStorage.getItem(K_BIENVENIDA) === '1'; } catch { /* nada */ }
+    if (vista1 || sesion.usuario || !sesion.servidor) return;
+    if (/^#\/(cuenta|restablecer|verificar)/.test(location.hash)) return;
+    abrirVentana({
+      titulo: '¡Hola! Soy Cerebrito 👋',
+      texto: 'Inicia sesión para guardar tu avance y usar los juegos, los cuentos y el estudio. O continúa como invitado para usar el diccionario y los países.'
+    });
+  }
+
+  const enVentanaAbierta = () => Boolean($('#ventana-cuenta')?.open);
+
   // ---------- Google ----------
   function montarGoogle() {
     const lugar = $('#ct-google');
@@ -421,7 +501,10 @@ window.CerebritoCuenta = function crearCuenta(ctx) {
     sesion.usuario = body.usuario;
     sesion.perfiles = body.perfiles || [];
     toast(`👋 ¡Bienvenido${body.usuario.nombre ? `, ${body.usuario.nombre}` : ''}!`);
+    if (enVentanaAbierta()) $('#ventana-cuenta').close();
     if (sesion.perfiles.length === 1) return usarPerfil(sesion.perfiles[0]);
+    // Hay que elegir o crear un perfil: eso se hace en la pantalla de la cuenta
+    if (!location.hash.startsWith('#/cuenta')) { creandoPerfil = !sesion.perfiles.length; pintarBoton(); location.hash = '#/cuenta'; return; }
     creandoPerfil = !sesion.perfiles.length;
     pintarBoton();
     mostrar();
@@ -432,7 +515,7 @@ window.CerebritoCuenta = function crearCuenta(ctx) {
   // ---------- Formularios ----------
   document.addEventListener('submit', async e => {
     const f = e.target;
-    if (!f.closest('#cuenta')) return;
+    if (!f.closest('#cuenta, #ventana-cuenta')) return;
     e.preventDefault();
     const boton = f.querySelector('[type="submit"]');
     const d = Object.fromEntries(new FormData(f));
@@ -502,9 +585,10 @@ window.CerebritoCuenta = function crearCuenta(ctx) {
   // ---------- Botones ----------
   document.addEventListener('click', async e => {
     const b = e.target.closest('button');
-    if (!b || !b.closest('#cuenta')) return;
+    if (!b || !b.closest('#cuenta, #ventana-cuenta')) return;
     const d = b.dataset;
-    if (d.ctVista) { vista = d.ctVista; mostrar(); $('#ct-email')?.focus(); }
+    if (d.ctCerrarVentana !== undefined || d.ctInvitado !== undefined) { $('#ventana-cuenta')?.close(); return; }
+    if (d.ctVista) { vista = d.ctVista; if (b.closest('#ventana-cuenta')) pintarVentana(); else mostrar(); $('#ct-email')?.focus(); }
     else if (d.ctVer) {
       const input = $(`#${d.ctVer}`);
       const ver = input.type === 'password';
@@ -565,5 +649,5 @@ window.CerebritoCuenta = function crearCuenta(ctx) {
     }
   });
 
-  return { iniciar, mostrar, sesion };
+  return { iniciar, mostrar, sesion, puedeEntrar, pedirSesion, bienvenida };
 };
