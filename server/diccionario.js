@@ -17,7 +17,7 @@ const unirSinRepetir = (...listas) => {
   });
 };
 
-export function crearDiccionario({ db, generar = null, indice = null, maxDiarias = 300, ahora = () => new Date() }) {
+export function crearDiccionario({ db, generar = null, indice = null, maxDiarias = 300, ahora = () => new Date(), validar = validarEntrada }) {
   const enCurso = new Map();   // evita generar la misma palabra dos veces al mismo tiempo
   let dia = '';
   let usadas = 0;
@@ -44,7 +44,7 @@ export function crearDiccionario({ db, generar = null, indice = null, maxDiarias
     usadas++;
 
     const crudo = await generar(termino);
-    const entrada = validarEntrada(crudo);
+    const entrada = validar(crudo);
     if (!entrada) {
       const sugerencias = unirSinRepetir(await similares(clave), sugerenciasDeIA(crudo).map(aSugerencia)).slice(0, 5);
       await db.marcarNoEncontrada(claveNoEncontrada, sugerencias);
@@ -55,9 +55,10 @@ export function crearDiccionario({ db, generar = null, indice = null, maxDiarias
     return { estado: 'ok', palabra, nueva: true, variantes: await db.variantes(palabra.palabra, palabra.id) };
   }
 
-  // Posibles singulares de un plural: perros → perro, flores → flor, lápices → lápiz
+  // Posibles singulares de un plural: perros → perro, flores → flor, lápices → lápiz, butterflies → butterfly
   function singulares(clave) {
     const c = [];
+    if (clave.length > 4 && clave.endsWith('ies')) c.push(clave.slice(0, -3) + 'y');   // inglés: butterflies → butterfly
     if (clave.length > 3 && clave.endsWith('ces')) c.push(clave.slice(0, -3) + 'z');
     if (clave.length > 3 && clave.endsWith('es')) c.push(clave.slice(0, -2));
     if (clave.length > 2 && clave.endsWith('s')) c.push(clave.slice(0, -1));

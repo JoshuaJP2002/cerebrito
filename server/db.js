@@ -5,7 +5,7 @@ import { createClient } from '@libsql/client';
 import { normalizar, exacta } from './utils.js';
 import { ESQUEMA_CUENTAS } from './cuentas.js';
 
-const ESQUEMA = `
+const ESQUEMA_PALABRAS = `
   CREATE TABLE IF NOT EXISTS palabras (
     id             INTEGER PRIMARY KEY AUTOINCREMENT,
     clave          TEXT    NOT NULL UNIQUE,      -- palabra exacta en minúsculas, CON tildes (papa ≠ papá)
@@ -38,7 +38,9 @@ const ESQUEMA = `
     termino TEXT PRIMARY KEY,
     fecha   TEXT NOT NULL DEFAULT (datetime('now'))
   );
+`;
 
+const ESQUEMA_PAISES = `
   -- Textos de cada país (generados a partir de Wikipedia) y su población oficial
   CREATE TABLE IF NOT EXISTS paises (
     codigo          TEXT PRIMARY KEY,               -- ISO 3166 alfa-3, ej. DOM
@@ -117,10 +119,32 @@ async function migrarTildes(db) {
  * @param {{ url?: string, authToken?: string }} opciones
  */
 export async function abrirBaseDeDatos({ url = 'file:cerebrito.db', authToken } = {}) {
-  const db = createClient({ url, authToken });
-  await db.executeMultiple(ESQUEMA);
-  await db.executeMultiple(ESQUEMA_CUENTAS);        // usuarios, sesiones, perfiles y avance
+  const cliente = createClient({ url, authToken });
+  await prepararPalabras(cliente);
+  await cliente.executeMultiple(ESQUEMA_PAISES);
+  await cliente.executeMultiple(ESQUEMA_CUENTAS);        // usuarios, sesiones, perfiles y avance
 
+  const base = construir(cliente);
+  const otros = new Map();
+  /**
+   * Diccionario de otro idioma en la MISMA base de datos, con sus propias tablas
+   * (en_palabras, en_alias, en_no_encontradas): las palabras de cada idioma nunca se mezclan.
+   */
+  base.idioma = async codigo => {
+    if (codigo === 'es') return base;
+    if (!/^[a-z]{2}$/.test(codigo)) throw new Error(`Idioma inválido: ${codigo}`);
+    if (!otros.has(codigo)) {
+      const c = conPrefijo(cliente, `${codigo}_`);
+      otros.set(codigo, prepararPalabras(c).then(() => construir(c)));
+    }
+    return otros.get(codigo);
+  };
+  return base;
+}
+
+/** Crea las tablas de palabras (si faltan) y aplica las migraciones. */
+async function prepararPalabras(db) {
+  await db.executeMultiple(ESQUEMA_PALABRAS);
   // Migraciones: columnas agregadas después de la primera versión (si ya existen, no pasa nada)
   for (const sql of [
     "ALTER TABLE no_encontradas ADD COLUMN sugerencias TEXT NOT NULL DEFAULT '[]'",
@@ -131,7 +155,24 @@ export async function abrirBaseDeDatos({ url = 'file:cerebrito.db', authToken } 
   }
   await migrarTildes(db);
   await db.execute('CREATE INDEX IF NOT EXISTS idx_palabras_base ON palabras(base)');
+}
 
+// Tablas que cada idioma tiene por separado (las demás, como países y cuentas, son compartidas)
+const TABLAS_IDIOMA = /\b(palabras|alias|no_encontradas|idx_palabras_base)\b/g;
+const renombrar = (sql, prefijo) => sql.replace(TABLAS_IDIOMA, `${prefijo}$1`);
+const sentencia = (x, prefijo) => (typeof x === 'string' ? renombrar(x, prefijo) : { ...x, sql: renombrar(x.sql, prefijo) });
+
+/** El mismo cliente, pero cada consulta usa las tablas con prefijo (en_palabras…). */
+function conPrefijo(cliente, prefijo) {
+  return {
+    execute: x => cliente.execute(sentencia(x, prefijo)),
+    batch: (lista, modo) => cliente.batch(lista.map(x => sentencia(x, prefijo)), modo),
+    executeMultiple: sql => cliente.executeMultiple(renombrar(sql, prefijo)),
+    close: () => {}                                   // el cliente lo cierra la base principal
+  };
+}
+
+function construir(db) {
   const uno = async (sql, args = []) => (await db.execute({ sql, args })).rows[0] ?? null;
   const todos = async (sql, args = []) => (await db.execute({ sql, args })).rows;
   const contar = async () => Number((await uno('SELECT COUNT(*) AS n FROM palabras')).n);

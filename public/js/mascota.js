@@ -171,6 +171,7 @@ window.Mascota = (() => {
   /** Saludo según la hora del día. */
   function saludoDelDia() {
     const h = new Date().getHours();
+    if (window.Idioma?.en) return h < 12 ? 'Good morning!' : h < 19 ? 'Good afternoon!' : 'Good evening!';
     return h < 12 ? '¡Buenos días!' : h < 19 ? '¡Buenas tardes!' : '¡Buenas noches!';
   }
 

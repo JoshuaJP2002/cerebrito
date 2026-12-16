@@ -17,6 +17,7 @@ export function crearApp({
   diccionario,
   indice = null,
   categorias = null,       // crearCategorias(): temas para Explorar
+  idiomas = {},            // otros diccionarios: { en: { db, diccionario, indice, categorias } } (?lang=en)
   admin = null,            // { clave, generar } para el panel de administrador
   cuentas = {},            // { googleClienteId, verificarGoogle, limites }
   origenesPermitidos = [],
@@ -89,41 +90,51 @@ export function crearApp({
   const api = express.Router();
   api.use(crearLimite(limites.general));
 
+  // ¿Qué diccionario usa esta petición? ?lang=en → inglés; si no, español
+  const ES = { db, diccionario, indice, categorias, idioma: 'es' };
+  const dic = req => (req.query.lang === 'en' && idiomas.en ? { ...idiomas.en, idioma: 'en' } : ES);
+  // Mensajes de la API en el idioma de la petición
+  const msj = (req, es, en) => (dic(req).idioma === 'en' ? en : es);
+
   // Estado del servidor
   api.get('/salud', async (req, res) => {
-    res.json({ ok: true, ia: diccionario.tieneIA, palabras: await db.contar() });
+    const d = dic(req);
+    res.json({ ok: true, ia: d.diccionario.tieneIA, palabras: await d.db.contar(), idiomas: ['es', ...Object.keys(idiomas)] });
   });
 
   // Autocompletado
   api.get('/sugerencias', async (req, res) => {
     const q = String(req.query.q ?? '');
     if (!esTerminoValido(q)) return res.json([]);
+    const d = dic(req);
     // Con índice: también sugiere palabras parecidas aunque estén mal escritas
-    res.json(indice ? indice.sugerir(q, 6) : await db.sugerencias(normalizar(q), 6));
+    res.json(d.indice ? d.indice.sugerir(q, 6) : await d.db.sugerencias(normalizar(q), 6));
   });
 
   // Letras disponibles para Explorar
-  api.get('/letras', async (req, res) => res.json(await db.letras()));
+  api.get('/letras', async (req, res) => res.json(await dic(req).db.letras()));
 
   // Categorías (Explorar por temas). Solo cuentan las palabras que ya están en la base de datos.
-  const existentesDe = async id => {
-    const lista = categorias?.palabrasDe(id) ?? [];
-    return indice ? lista.filter(indice.tiene) : db.existentes(lista);
+  const existentesDe = async (d, id) => {
+    const lista = d.categorias?.palabrasDe(id) ?? [];
+    return d.indice ? lista.filter(d.indice.tiene) : d.db.existentes(lista);
   };
 
   api.get('/categorias', async (req, res) => {
-    if (!categorias) return res.json([]);
-    const lista = await Promise.all(categorias.lista().map(async c => ({ ...c, total: (await existentesDe(c.id)).length })));
+    const d = dic(req);
+    if (!d.categorias) return res.json([]);
+    const lista = await Promise.all(d.categorias.lista().map(async c => ({ ...c, total: (await existentesDe(d, c.id)).length })));
     res.json(lista.filter(c => c.total > 0));
   });
 
   api.get('/categorias/:id', async (req, res) => {
-    const info = categorias?.info(String(req.params.id));
-    if (!info) return res.status(404).json({ error: 'categoria-no-existe', mensaje: 'Ese tema no existe.' });
+    const d = dic(req);
+    const info = d.categorias?.info(String(req.params.id));
+    if (!info) return res.status(404).json({ error: 'categoria-no-existe', mensaje: msj(req, 'Ese tema no existe.', 'That topic does not exist.') });
     const pagina = Math.max(1, parseInt(req.query.pagina, 10) || 1);
     const limite = Math.min(60, Math.max(1, parseInt(req.query.limite, 10) || 24));
-    const todas = await existentesDe(info.id);
-    const palabras = await db.miniPorClaves(todas.slice((pagina - 1) * limite, pagina * limite));
+    const todas = await existentesDe(d, info.id);
+    const palabras = await d.db.miniPorClaves(todas.slice((pagina - 1) * limite, pagina * limite));
     res.json({ categoria: info, total: todas.length, pagina, paginas: Math.max(1, Math.ceil(todas.length / limite)), palabras });
   });
 
@@ -133,22 +144,22 @@ export function crearApp({
     if (letra && !/^\p{L}$/u.test(letra)) return res.status(400).json({ error: 'letra-invalida' });
     const pagina = Math.max(1, parseInt(req.query.pagina, 10) || 1);
     const limite = Math.min(60, Math.max(1, parseInt(req.query.limite, 10) || 24));
-    res.json(await db.listar({ letra, pagina, limite }));
+    res.json(await dic(req).db.listar({ letra, pagina, limite }));
   });
 
   // Buscar una palabra (si no existe, se genera con IA)
   api.get('/palabras/:termino', crearLimite(limites.busquedas), async (req, res) => {
     const termino = req.params.termino.trim();
     if (!esTerminoValido(termino)) {
-      return res.status(400).json({ error: 'termino-invalido', mensaje: 'Usa solo letras (máximo 40).' });
+      return res.status(400).json({ error: 'termino-invalido', mensaje: msj(req, 'Usa solo letras (máximo 40).', 'Use letters only (40 max).') });
     }
 
     let r;
     try {
-      r = await diccionario.obtener(termino, { forzar: req.query.forzar === '1' });
+      r = await dic(req).diccionario.obtener(termino, { forzar: req.query.forzar === '1' });
     } catch (err) {
       console.error('[BUSQUEDA]', err.message);
-      return res.status(502).json({ error: 'ia-error', mensaje: 'No pudimos generar la definición ahora. Intenta más tarde.' });
+      return res.status(502).json({ error: 'ia-error', mensaje: msj(req, 'No pudimos generar la definición ahora. Intenta más tarde.', 'We could not write the definition right now. Please try again later.') });
     }
 
     switch (r.estado) {
@@ -162,25 +173,25 @@ export function crearApp({
           ...(r.aviso ? { aviso: r.aviso } : {})
         });
       case 'quizas':
-        return res.status(404).json({ error: 'quizas', mensaje: '¿Quizás quisiste buscar otra palabra?', sugerencias: r.sugerencias });
+        return res.status(404).json({ error: 'quizas', mensaje: msj(req, '¿Quizás quisiste buscar otra palabra?', 'Did you mean another word?'), sugerencias: r.sugerencias });
       case 'no-existe':
-        return res.status(404).json({ error: 'no-existe', mensaje: 'No encontramos esa palabra en español.', sugerencias: r.sugerencias });
+        return res.status(404).json({ error: 'no-existe', mensaje: msj(req, 'No encontramos esa palabra en español.', 'We could not find that English word.'), sugerencias: r.sugerencias });
       case 'sin-ia':
-        return res.status(404).json({ error: 'sin-ia', mensaje: 'Esta palabra aún no está en el diccionario.', sugerencias: r.sugerencias });
+        return res.status(404).json({ error: 'sin-ia', mensaje: msj(req, 'Esta palabra aún no está en el diccionario.', 'This word is not in the dictionary yet.'), sugerencias: r.sugerencias });
       case 'limite':
-        return res.status(429).json({ error: 'limite-diario', mensaje: 'Llegamos al límite de palabras nuevas por hoy. ¡Vuelve mañana!' });
+        return res.status(429).json({ error: 'limite-diario', mensaje: msj(req, 'Llegamos al límite de palabras nuevas por hoy. ¡Vuelve mañana!', 'We reached today\'s limit of new words. Come back tomorrow!') });
       default:
         return res.status(500).json({ error: 'error-interno' });
     }
   });
 
   api.get('/palabra-del-dia', async (req, res) => {
-    const p = await db.porPosicion(Math.floor(Date.now() / 864e5));
+    const p = await dic(req).db.porPosicion(Math.floor(Date.now() / 864e5));
     return p ? res.json({ palabra: sinId(p) }) : res.status(404).json({ error: 'vacio' });
   });
 
   api.get('/aleatoria', async (req, res) => {
-    const p = await db.porPosicion(Math.floor(Math.random() * 1e9));
+    const p = await dic(req).db.porPosicion(Math.floor(Math.random() * 1e9));
     return p ? res.json({ palabra: sinId(p) }) : res.status(404).json({ error: 'vacio' });
   });
 

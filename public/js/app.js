@@ -12,13 +12,32 @@
   // <script>window.CEREBRITO_API = 'https://tu-servidor.onrender.com'</script>
   const API_BASE = String(window.CEREBRITO_API || '').replace(/\/$/, '');
 
-  const LANGS = {
+  // ---------- Idioma de la página (public/js/idioma.js) ----------
+  const IDIOMA = window.Idioma || { en: false, actual: 'es', locale: 'es-DO', L: es => es, aplicar() {} };
+  const EN = IDIOMA.en;
+  const L = IDIOMA.L;
+  const LOCALE = IDIOMA.locale;
+  const VOZ = EN ? 'en-US' : 'es-ES';           // voz para leer palabras y definiciones
+  IDIOMA.aplicar();                             // textos del HTML en inglés (data-en)
+
+  // El diccionario de inglés traduce al español; el de español, al inglés
+  const LANGS = EN ? {
+    es: { nombre: 'Spanish',    bandera: '🇪🇸', voz: 'es-MX' },
+    fr: { nombre: 'French',     bandera: '🇫🇷', voz: 'fr-FR' },
+    pt: { nombre: 'Portuguese', bandera: '🇧🇷', voz: 'pt-BR' },
+    it: { nombre: 'Italian',    bandera: '🇮🇹', voz: 'it-IT' },
+    de: { nombre: 'German',     bandera: '🇩🇪', voz: 'de-DE' }
+  } : {
     en: { nombre: 'Inglés',    bandera: '🇬🇧', voz: 'en-US' },
     fr: { nombre: 'Francés',   bandera: '🇫🇷', voz: 'fr-FR' },
     pt: { nombre: 'Portugués', bandera: '🇧🇷', voz: 'pt-BR' },
     it: { nombre: 'Italiano',  bandera: '🇮🇹', voz: 'it-IT' },
     de: { nombre: 'Alemán',    bandera: '🇩🇪', voz: 'de-DE' }
   };
+  // Favoritos, recientes e idiomas de traducción se guardan aparte para cada diccionario
+  const K = clave => (EN ? `${clave}-en` : clave);
+  // Todas las peticiones del diccionario llevan el idioma (?lang=en)
+  const conLang = ruta => (EN ? `${ruta}${ruta.includes('?') ? '&' : '?'}lang=en` : ruta);
   const VALID_QUERY = /^\p{L}[\p{L}\s'-]{0,39}$/u;
   const POR_PAGINA = 24;
 
@@ -40,7 +59,8 @@
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const mini = w => ({ palabra: w.palabra, emoji: w.emoji, tipo: w.tipo, simple: w.simple, adulto: w.adulto });
 
-  const LOCAL_WORDS = [...(window.PALABRAS || [])].sort((a, b) => a.palabra.localeCompare(b.palabra, 'es'));
+  // Las 30 palabras de data.js son en español: en inglés, sin servidor no hay palabras
+  const LOCAL_WORDS = EN ? [] : [...(window.PALABRAS || [])].sort((a, b) => a.palabra.localeCompare(b.palabra, 'es'));
   const LOCAL_BY_KEY = new Map(LOCAL_WORDS.map(w => [norm(w.palabra), w]));
   const firstLetter = w => norm(w.palabra)[0].toUpperCase();
 
@@ -58,7 +78,7 @@
   const tolerancia = largo => (largo <= 4 ? 1 : largo <= 8 ? 2 : 3);
 
   // Favoritos guardados como objetos pequeños (las versiones anteriores guardaban solo el texto)
-  const favsGuardados = store.get('favoritos', [])
+  const favsGuardados = store.get(K('favoritos'), [])
     .map(f => (typeof f === 'string' ? (LOCAL_BY_KEY.get(norm(f)) && mini(LOCAL_BY_KEY.get(norm(f)))) : f))
     .filter(Boolean);
 
@@ -67,9 +87,9 @@
     ia: false,
     total: LOCAL_WORDS.length,
     level: store.get('nivel', 'both'),              // kids | adults | both
-    langs: store.get('idiomas', ['en', 'fr', 'pt']),
+    langs: store.get(K('idiomas'), EN ? ['es', 'fr', 'pt'] : ['en', 'fr', 'pt']).filter(c => LANGS[c]),
     favs: favsGuardados,
-    recent: store.get('recientes', []),
+    recent: store.get(K('recientes'), []),
     explore: { letra: 'Todas', pagina: 1, paginas: 1, palabras: [], letras: [] },
     categorias: null,                                   // lista de temas (se pide una vez)
     tema: { id: '', info: null, pagina: 1, paginas: 1, total: 0, palabras: [] },
@@ -136,8 +156,8 @@
     if (sonando) {
       boton.dataset.original = boton.innerHTML;
       boton.dataset.etiqueta = boton.getAttribute('aria-label') || '';
-      boton.innerHTML = boton.matches('.icon-btn, .jg-escuchar') ? '⏹️' : '⏹️ Detener';
-      boton.setAttribute('aria-label', 'Detener el audio');
+      boton.innerHTML = boton.matches('.icon-btn, .jg-escuchar') ? '⏹️' : L('⏹️ Detener', '⏹️ Stop');
+      boton.setAttribute('aria-label', L('Detener el audio', 'Stop the audio'));
       boton.classList.add('sonando');
       boton.setAttribute('aria-pressed', 'true');
     } else if (boton.dataset.original !== undefined) {
@@ -158,7 +178,7 @@
   }
 
   function speak(text, lang = 'es-ES', boton = null) {
-    if (!hayVoz) return toast('Tu navegador no puede leer en voz alta 😕');
+    if (!hayVoz) return toast(L('Tu navegador no puede leer en voz alta 😕', 'Your browser cannot read aloud 😕'));
     // Tocar el mismo botón mientras suena = detener
     if (boton && boton === botonSonando) return detenerAudio();
     detenerAudio();
@@ -198,7 +218,7 @@
     async detectar() {
       if (location.protocol === 'file:' && !API_BASE) return;
       try {
-        const r = await getJSON('/api/salud', { signal: AbortSignal.timeout(3000) });
+        const r = await getJSON(conLang('/api/salud'), { signal: AbortSignal.timeout(3000) });
         if (r.ok && r.body && r.body.ok === true) {
           state.modo = 'servidor';
           state.ia = r.body.ia;
@@ -211,7 +231,7 @@
     async buscar(q, { forzar = false } = {}) {
       if (state.modo === 'servidor') {
         try {
-          const r = await getJSON(`/api/palabras/${encodeURIComponent(q)}${forzar ? '?forzar=1' : ''}`);
+          const r = await getJSON(conLang(`/api/palabras/${encodeURIComponent(q)}${forzar ? '?forzar=1' : ''}`));
           if (r.ok) {
             if (r.body.nueva) state.total++;
             return { tipo: 'ok', palabra: r.body.palabra, nueva: r.body.nueva, variantes: r.body.variantes || [], aviso: r.body.aviso || null };
@@ -221,7 +241,7 @@
             ? (b.error === 'limite-diario' ? 'limite' : b.error) : 'error';
           return { tipo, mensaje: b.mensaje, sugerencias: b.sugerencias || [] };
         } catch {
-          return { tipo: 'error', mensaje: 'No pudimos conectar con el servidor.', sugerencias: [] };
+          return { tipo: 'error', mensaje: L('No pudimos conectar con el servidor.', 'We could not connect to the server.'), sugerencias: [] };
         }
       }
       const w = LOCAL_BY_KEY.get(norm(q));
@@ -242,7 +262,7 @@
     async sugerencias(q, signal) {
       const k = norm(q);
       if (state.modo === 'servidor') {
-        const r = await getJSON(`/api/sugerencias?q=${encodeURIComponent(q)}`, { signal });
+        const r = await getJSON(conLang(`/api/sugerencias?q=${encodeURIComponent(q)}`), { signal });
         return r.ok ? r.body : [];
       }
       const starts = LOCAL_WORDS.filter(w => norm(w.palabra).startsWith(k)).map(w => ({ ...w, coincidencia: 'prefijo' }));
@@ -258,7 +278,7 @@
 
     async letras() {
       if (state.modo === 'servidor') {
-        const r = await getJSON('/api/letras');
+        const r = await getJSON(conLang('/api/letras'));
         return r.ok ? r.body : [];
       }
       return [...new Set(LOCAL_WORDS.map(firstLetter))];
@@ -267,7 +287,7 @@
     async listar(letra, pagina) {
       if (state.modo === 'servidor') {
         const l = letra === 'Todas' ? '' : letra;
-        const r = await getJSON(`/api/palabras?letra=${encodeURIComponent(l)}&pagina=${pagina}&limite=${POR_PAGINA}`);
+        const r = await getJSON(conLang(`/api/palabras?letra=${encodeURIComponent(l)}&pagina=${pagina}&limite=${POR_PAGINA}`));
         return r.ok ? r.body : { total: 0, pagina: 1, paginas: 1, palabras: [] };
       }
       const lista = letra === 'Todas' ? LOCAL_WORDS : LOCAL_WORDS.filter(w => firstLetter(w) === letra);
@@ -277,20 +297,22 @@
     /** Temas para Explorar (solo con servidor). */
     async categorias() {
       if (state.modo !== 'servidor') return [];
-      const r = await getJSON('/api/categorias');
+      const r = await getJSON(conLang('/api/categorias'));
       return r.ok ? r.body : [];
     },
 
     async categoria(id, pagina) {
-      const r = await getJSON(`/api/categorias/${encodeURIComponent(id)}?pagina=${pagina}&limite=${POR_PAGINA}`);
+      const r = await getJSON(conLang(`/api/categorias/${encodeURIComponent(id)}?pagina=${pagina}&limite=${POR_PAGINA}`));
       return r.ok ? r.body : null;
     },
 
     async delDia() {
       if (state.modo === 'servidor') {
-        const r = await getJSON('/api/palabra-del-dia');
+        const r = await getJSON(conLang('/api/palabra-del-dia'));
         if (r.ok) return r.body.palabra;
+        if (EN) return null;                  // el diccionario de inglés todavía está vacío
       }
+      if (!LOCAL_WORDS.length) return null;
       const d = new Date();
       const day = Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 864e5);
       return LOCAL_WORDS[day % LOCAL_WORDS.length];
@@ -298,9 +320,10 @@
 
     async aleatoria() {
       if (state.modo === 'servidor') {
-        const r = await getJSON('/api/aleatoria');
+        const r = await getJSON(conLang('/api/aleatoria'));
         if (r.ok) return r.body.palabra;
       }
+      if (!LOCAL_WORDS.length) return null;
       return LOCAL_WORDS[Math.floor(Math.random() * LOCAL_WORDS.length)];
     }
   };
@@ -312,7 +335,7 @@
     if (onlineCache.has(key)) return onlineCache.get(key);
     try {
       const pairs = await Promise.all(Object.keys(LANGS).map(async code => {
-        const url = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(q)}&langpair=es|${code}`;
+        const url = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(q)}&langpair=${IDIOMA.actual}|${code}`;
         const res = await fetch(url);
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const data = await res.json();
@@ -332,9 +355,10 @@
   // =========================================================
   function renderMode() {
     if (!els.modeBadge) return;
+    const palabras = `${numero(state.total)} ${L('palabras', 'words')}`;
     els.modeBadge.textContent = state.modo === 'servidor'
-      ? (state.ia ? `🤖 ${state.total} palabras · IA activa` : `🗄️ ${state.total} palabras`)
-      : `📦 Modo sin servidor · ${state.total} palabras`;
+      ? (state.ia ? `🤖 ${palabras} · ${L('IA activa', 'AI on')}` : `🗄️ ${palabras}`)
+      : `📦 ${L('Modo sin servidor', 'Offline mode')} · ${palabras}`;
     els.count.textContent = state.total;
   }
 
@@ -355,14 +379,14 @@
 
   function renderRecent() {
     els.recent.innerHTML = state.recent.length
-      ? '<span class="recent-label">Recientes:</span>' +
+      ? `<span class="recent-label">${L('Recientes:', 'Recent:')}</span>` +
         state.recent.map(r => `<button type="button" class="pill" data-word="${esc(r)}">${esc(r)}</button>`).join('')
       : '';
   }
 
   function addRecent(word) {
     state.recent = [word, ...state.recent.filter(r => norm(r) !== norm(word))].slice(0, 6);
-    store.set('recientes', state.recent);
+    store.set(K('recientes'), state.recent);
     renderRecent();
   }
 
@@ -374,21 +398,21 @@
   function favButton(word) {
     const on = isFav(word);
     return `<button class="icon-btn fav ${on ? 'on' : ''}" data-fav="${esc(word)}" aria-pressed="${on}"
-      aria-label="${on ? 'Quitar de' : 'Agregar a'} favoritos">${on ? '💖' : '🤍'}</button>`;
+      aria-label="${on ? L('Quitar de favoritos', 'Remove from favorites') : L('Agregar a favoritos', 'Add to favorites')}">${on ? '💖' : '🤍'}</button>`;
   }
 
   function definitionBlock(kind, def, example, w) {
-    const title = kind === 'kids' ? '🧒 Para niños y jóvenes' : '🧑 Para adultos';
+    const title = kind === 'kids' ? L('🧒 Para niños y jóvenes', '🧒 For kids and teens') : L('🧑 Para adultos', '🧑 For adults');
     // Texto listo para pegar: "mariposa (sustantivo femenino): definición\nEjemplo: ..."
-    const textoCopiar = `${w.palabra}${w.tipo ? ` (${w.tipo})` : ''}: ${def}${example ? `\nEjemplo: ${example}` : ''}`;
+    const textoCopiar = `${w.palabra}${w.tipo ? ` (${w.tipo})` : ''}: ${def}${example ? `\n${L('Ejemplo', 'Example')}: ${example}` : ''}`;
     return `
       <div class="def def-${kind}">
         <h3>${title}</h3>
         <p>${esc(def)}</p>
-        ${example ? `<p class="example"><span>Ejemplo:</span> ${esc(example)}</p>` : ''}
+        ${example ? `<p class="example"><span>${L('Ejemplo:', 'Example:')}</span> ${esc(example)}</p>` : ''}
         <div class="def-actions">
-          <button class="mini-btn" data-speak="${esc(def)}" data-lang="es-ES">🔊 Escuchar</button>
-          <button class="mini-btn" data-copy="${esc(textoCopiar)}" aria-label="Copiar la definición ${kind === 'kids' ? 'para niños y jóvenes' : 'para adultos'}">📋 Copiar</button>
+          <button class="mini-btn" data-speak="${esc(def)}" data-lang="${VOZ}">${L('🔊 Escuchar', '🔊 Listen')}</button>
+          <button class="mini-btn" data-copy="${esc(textoCopiar)}" aria-label="${kind === 'kids' ? L('Copiar la definición para niños y jóvenes', 'Copy the definition for kids and teens') : L('Copiar la definición para adultos', 'Copy the definition for adults')}">${L('📋 Copiar', '📋 Copy')}</button>
         </div>
       </div>`;
   }
@@ -424,10 +448,10 @@
             <span class="lang">${l.nombre}</span>
             <strong lang="${code}">${esc(t)}</strong>
           </span>
-          <button class="icon-btn small" data-speak="${esc(t)}" data-lang="${l.voz}" aria-label="Escuchar en ${l.nombre}">🔊</button>
+          <button class="icon-btn small" data-speak="${esc(t)}" data-lang="${l.voz}" aria-label="${L('Escuchar en', 'Listen in')} ${l.nombre}">🔊</button>
         </li>`;
     }).join('');
-    return `<section class="translations"><h3>🌍 Traducciones</h3><ul class="trans-list">${items}</ul></section>`;
+    return `<section class="translations"><h3>${L('🌍 Traducciones', '🌍 Translations')}</h3><ul class="trans-list">${items}</ul></section>`;
   }
 
   // "papa" y "papá" son palabras distintas: se avisa y se puede pasar a la otra
@@ -435,18 +459,20 @@
   function avisoTildeBlock(aviso, w) {
     if (!aviso || !aviso.escrita) return '';
     if (aviso.tipo === 'no-existe-sin-tilde') {
-      return `<p class="aviso-tilde"><span>✍️ «${esc(aviso.escrita)}» sin tilde no existe en español: se escribe <strong>${esc(w.palabra)}</strong>.</span></p>`;
+      return `<p class="aviso-tilde"><span>${L(`✍️ «${esc(aviso.escrita)}» sin tilde no existe en español: se escribe <strong>${esc(w.palabra)}</strong>.`,
+        `✍️ “${esc(aviso.escrita)}” is spelled <strong>${esc(w.palabra)}</strong>.`)}</span></p>`;
     }
-    return `<p class="aviso-tilde"><span>🤔 Escribiste <strong>«${esc(aviso.escrita)}»</strong> sin tilde y te mostramos <strong>${esc(w.palabra)}</strong>.</span>
-      <button type="button" class="pill sinonimo" data-forzar="${esc(aviso.escrita)}">🔎 Buscar «${esc(aviso.escrita)}» tal cual</button></p>`;
+    return `<p class="aviso-tilde"><span>${L(`🤔 Escribiste <strong>«${esc(aviso.escrita)}»</strong> sin tilde y te mostramos <strong>${esc(w.palabra)}</strong>.`,
+      `🤔 You typed <strong>“${esc(aviso.escrita)}”</strong> and we are showing <strong>${esc(w.palabra)}</strong>.`)}</span>
+      <button type="button" class="pill sinonimo" data-forzar="${esc(aviso.escrita)}">${L(`🔎 Buscar «${esc(aviso.escrita)}» tal cual`, `🔎 Look up “${esc(aviso.escrita)}” as typed`)}</button></p>`;
   }
 
   function wordCard(w, badge = '', variantes = [], aviso = null) {
     const kids = state.level !== 'adults';
     const adults = state.level !== 'kids';
     const synonyms = w.sinonimos && w.sinonimos.length
-      ? `<p class="synonyms"><span>Sinónimos:</span>${w.sinonimos.map(s =>
-          `<button type="button" class="pill sinonimo" data-forzar="${esc(s)}" title="Ver la definición de «${esc(s)}»">${esc(s)}</button>`).join('')}</p>`
+      ? `<p class="synonyms"><span>${L('Sinónimos:', 'Synonyms:')}</span>${w.sinonimos.map(s =>
+          `<button type="button" class="pill sinonimo" data-forzar="${esc(s)}" title="${L(`Ver la definición de «${esc(s)}»`, `See the definition of “${esc(s)}”`)}">${esc(s)}</button>`).join('')}</p>`
       : '';
     return `
       <article class="word-card">
@@ -458,9 +484,9 @@
             <p class="word-meta"><span class="tag">${esc(w.tipo)}</span><span class="syll">${esc(w.silabas)}</span></p>
           </div>
           <div class="word-actions">
-            <button class="icon-btn" data-speak="${esc(w.palabra)}" data-lang="es-ES" aria-label="Escuchar la palabra">🔊</button>
+            <button class="icon-btn" data-speak="${esc(w.palabra)}" data-lang="${VOZ}" aria-label="${L('Escuchar la palabra', 'Listen to the word')}">🔊</button>
             ${favButton(w.palabra)}
-            <button class="icon-btn" data-share="${esc(w.palabra)}" aria-label="Copiar enlace de esta palabra">🔗</button>
+            <button class="icon-btn" data-share="${esc(w.palabra)}" aria-label="${L('Copiar enlace de esta palabra', 'Copy a link to this word')}">🔗</button>
           </div>
         </header>
         ${avisoTildeBlock(aviso, w)}
@@ -488,13 +514,13 @@
     dlg.setAttribute('aria-labelledby', 'ventana-titulo');
     dlg.innerHTML = `
       <div class="ventana-barra">
-        <button type="button" class="volver ventana-atras" data-ventana-atras hidden>← Volver</button>
-        <p id="ventana-titulo">📖 Diccionario</p>
-        <button type="button" class="icon-btn" data-cerrar-ventana aria-label="Cerrar y seguir jugando">✕</button>
+        <button type="button" class="volver ventana-atras" data-ventana-atras hidden>${L('← Volver', '← Back')}</button>
+        <p id="ventana-titulo">${L('📖 Diccionario', '📖 Dictionary')}</p>
+        <button type="button" class="icon-btn" data-cerrar-ventana aria-label="${L('Cerrar y seguir jugando', 'Close and keep playing')}">✕</button>
       </div>
       <div class="ventana-cuerpo"></div>
       <div class="ventana-pie">
-        <button type="button" class="btn-primary" data-cerrar-ventana>← Seguir jugando</button>
+        <button type="button" class="btn-primary" data-cerrar-ventana>${L('← Seguir jugando', '← Keep playing')}</button>
       </div>`;
     document.body.appendChild(dlg);
     dlg.addEventListener('close', () => { detenerAudio(); ventanaPalabra = null; ventanaHistorial = []; });
@@ -507,12 +533,12 @@
     const dlg = ventana();
     const cuerpo = $('.ventana-cuerpo', dlg);
     if (!dlg.open) ventanaHistorial = [];
-    $('#ventana-titulo', dlg).textContent = '📖 Diccionario';
+    $('#ventana-titulo', dlg).textContent = L('📖 Diccionario', '📖 Dictionary');
     if (desdeSinonimo && ventanaPalabra) ventanaHistorial.push(ventanaPalabra.palabra);
     const atras = $('[data-ventana-atras]', dlg);
     atras.hidden = !ventanaHistorial.length;
-    if (ventanaHistorial.length) atras.textContent = `← Volver a «${ventanaHistorial[ventanaHistorial.length - 1]}»`;
-    cuerpo.innerHTML = `<div class="loading">${mascota('pensando', 'Buscando<span class="dots"></span>')}</div>`;
+    if (ventanaHistorial.length) atras.textContent = L(`← Volver a «${ventanaHistorial[ventanaHistorial.length - 1]}»`, `← Back to “${ventanaHistorial[ventanaHistorial.length - 1]}”`);
+    cuerpo.innerHTML = `<div class="loading">${mascota('pensando', `${L('Buscando', 'Searching')}<span class="dots"></span>`)}</div>`;
     if (!dlg.open) dlg.showModal();
     detenerAudio();
     const c = await Fuente.buscar(q, { forzar: true });
@@ -522,7 +548,7 @@
       cuerpo.innerHTML = wordCard(c.palabra, '', c.variantes, c.aviso);
     } else {
       ventanaPalabra = null;
-      cuerpo.innerHTML = `<p class="empty">${esc(c.mensaje || 'No pudimos cargar esta palabra. Intenta de nuevo.')}</p>`;
+      cuerpo.innerHTML = `<p class="empty">${esc(c.mensaje || L('No pudimos cargar esta palabra. Intenta de nuevo.', 'We could not load this word. Please try again.'))}</p>`;
     }
     cuerpo.scrollTop = 0;
   }
@@ -534,19 +560,19 @@
     ventanaPalabra = null;
     ventanaHistorial = [];
     $('[data-ventana-atras]', dlg).hidden = true;
-    $('#ventana-titulo', dlg).textContent = '🌎 Conoce el país';
-    cuerpo.innerHTML = `<div class="loading">${mascota('pensando', 'Buscando el país<span class="dots"></span>')}</div>`;
+    $('#ventana-titulo', dlg).textContent = L('🌎 Conoce el país', '🌎 Meet the country');
+    cuerpo.innerHTML = `<div class="loading">${mascota('pensando', `${L('Buscando el país', 'Looking up the country')}<span class="dots"></span>`)}</div>`;
     if (!dlg.open) dlg.showModal();
     detenerAudio();
     const html = await paises?.fichaCorta(codigo);
     if (!dlg.open) return;
-    cuerpo.innerHTML = html || '<p class="empty">No pudimos cargar este país. Intenta de nuevo.</p>';
+    cuerpo.innerHTML = html || `<p class="empty">${L('No pudimos cargar este país. Intenta de nuevo.', 'We could not load this country. Please try again.')}</p>`;
     cuerpo.scrollTop = 0;
   }
 
   function suggestionsBlock(list) {
     return list && list.length
-      ? `<div class="did-you-mean"><span>¿Quizás quisiste buscar?</span>${list.map(w =>
+      ? `<div class="did-you-mean"><span>${L('¿Quizás quisiste buscar?', 'Did you mean?')}</span>${list.map(w =>
           `<button type="button" class="pill" data-word="${esc(w.palabra)}">${esc(w.emoji)} ${esc(w.palabra)}</button>`).join('')}</div>`
       : '';
   }
@@ -557,8 +583,8 @@
         <header class="word-head">
           ${mascotaMini('confundido')}
           <div class="word-info">
-            <p class="quizas-label">Buscaste «${esc(c.q)}»</p>
-            <h2 class="quizas-title">¿Quizás quisiste buscar?</h2>
+            <p class="quizas-label">${L(`Buscaste «${esc(c.q)}»`, `You searched for “${esc(c.q)}”`)}</p>
+            <h2 class="quizas-title">${L('¿Quizás quisiste buscar?', 'Did you mean?')}</h2>
           </div>
         </header>
         <div class="quizas-options">
@@ -569,22 +595,25 @@
               <span class="quizas-arrow" aria-hidden="true">→</span>
             </button>`).join('')}
         </div>
-        <button type="button" class="btn-link" data-forzar="${esc(c.q)}">🔎 No, quiero buscar «${esc(c.q)}» de todos modos</button>
+        <button type="button" class="btn-link" data-forzar="${esc(c.q)}">${L(`🔎 No, quiero buscar «${esc(c.q)}» de todos modos`, `🔎 No, look up “${esc(c.q)}” anyway`)}</button>
       </article>`;
   }
 
   function missingCard(c) {
     if (c.tipo === 'quizas') return quizasCard(c);
-    const rae = `https://dle.rae.es/${encodeURIComponent(c.q)}`;
-    const raeLink = `<a href="${rae}" target="_blank" rel="noopener">Diccionario de la RAE ↗</a>`;
+    // Otro diccionario de confianza para consultar: la RAE en español, Merriam-Webster en inglés
+    const raeLink = EN
+      ? `<a href="https://www.merriam-webster.com/dictionary/${encodeURIComponent(c.q)}" target="_blank" rel="noopener">Merriam-Webster dictionary ↗</a>`
+      : `<a href="https://dle.rae.es/${encodeURIComponent(c.q)}" target="_blank" rel="noopener">Diccionario de la RAE ↗</a>`;
     let nota;
     if (c.tipo === 'no-existe') {
-      nota = `No encontramos «${esc(c.q)}» como palabra del español. Revisa cómo está escrita o búscala en el ${raeLink}.`;
+      nota = L(`No encontramos «${esc(c.q)}» como palabra del español. Revisa cómo está escrita o búscala en el ${raeLink}.`,
+        `We could not find “${esc(c.q)}” as an English word. Check the spelling or look it up in the ${raeLink}.`);
     } else {
       const motivo = c.tipo === 'limite' ? esc(c.mensaje)
-        : c.tipo === 'error' ? esc(c.mensaje || 'No pudimos generar la definición ahora.')
-        : 'Esta palabra todavía no está en nuestro diccionario con definiciones por edad.';
-      nota = `${motivo} ${c.trad ? 'Te mostramos su traducción automática.' : ''} Puedes ver su definición en el ${raeLink}.`;
+        : c.tipo === 'error' ? esc(c.mensaje || L('No pudimos generar la definición ahora.', 'We could not write the definition right now.'))
+        : L('Esta palabra todavía no está en nuestro diccionario con definiciones por edad.', 'This word is not in our dictionary with definitions for each age yet.');
+      nota = `${motivo} ${c.trad ? L('Te mostramos su traducción automática.', 'Here is an automatic translation.') : ''} ${L('Puedes ver su definición en el', 'You can see its definition in the')} ${raeLink}.`;
     }
     return `
       <article class="word-card">
@@ -592,7 +621,7 @@
           ${c.tipo === 'no-existe' ? mascotaMini('triste') : '<span class="word-emoji" aria-hidden="true">🔎</span>'}
           <div class="word-info">
             <h2 class="word-title">${esc(c.q)}</h2>
-            <p class="word-meta"><span class="tag">${c.tipo === 'no-existe' ? 'no encontrada' : 'búsqueda en línea'}</span></p>
+            <p class="word-meta"><span class="tag">${c.tipo === 'no-existe' ? L('no encontrada', 'not found') : L('búsqueda en línea', 'online search')}</span></p>
           </div>
         </header>
         <p class="note">${nota}</p>
@@ -633,21 +662,24 @@
   function renderResult() {
     const c = state.current;
     if (c.type === 'home') {
-      els.result.innerHTML =
-        mascota('saludo', `${window.Mascota ? window.Mascota.saludoDelDia() : '¡Hola!'} Soy <strong>Cerebrito</strong> 🧠 Hoy te enseño esta palabra:`) +
-        wordCard(c.word, '✨ Palabra del día');
+      const hola = window.Mascota ? window.Mascota.saludoDelDia() : L('¡Hola!', 'Hi!');
+      els.result.innerHTML = c.word
+        ? mascota('saludo', `${hola} ${L('Soy <strong>Cerebrito</strong> 🧠 Hoy te enseño esta palabra:', 'I’m <strong>Cerebrito</strong> 🧠 Today I’ll teach you this word:')}`) +
+          wordCard(c.word, L('✨ Palabra del día', '✨ Word of the day'))
+        // Diccionario todavía vacío (al estrenar el de inglés)
+        : mascota('saludo', `${hola} ${L('Soy <strong>Cerebrito</strong> 🧠 Busca cualquier palabra y te la explico.', 'I’m <strong>Cerebrito</strong> 🧠 Look up any word and I’ll explain it to you.')}`);
     } else if (c.type === 'word') {
       els.result.innerHTML = (c.nueva
-        ? mascota('celebrando', '¡Descubriste una palabra nueva! Ya la guardé en el diccionario 🎉')
-        : '') + wordCard(c.word, c.nueva ? '🆕 ¡Palabra nueva en el diccionario!' : '', c.variantes, c.aviso);
+        ? mascota('celebrando', L('¡Descubriste una palabra nueva! Ya la guardé en el diccionario 🎉', 'You discovered a new word! I saved it in the dictionary 🎉'))
+        : '') + wordCard(c.word, c.nueva ? L('🆕 ¡Palabra nueva en el diccionario!', '🆕 New word in the dictionary!') : '', c.variantes, c.aviso);
       if (c.nueva && !c.celebrada) { c.celebrada = true; confeti(); }
     }
     else if (c.type === 'missing') els.result.innerHTML = missingCard(c);
     else if (c.type === 'loading') {
-      const texto = !c.q ? 'Un momento…'
+      const texto = !c.q ? L('Un momento…', 'One moment…')
         : state.modo === 'servidor' && state.ia
-          ? `Déjame pensar en «${esc(c.q)}»… Si es una palabra nueva, la estoy escribiendo para ti ✍️`
-          : `Buscando «${esc(c.q)}»…`;
+          ? L(`Déjame pensar en «${esc(c.q)}»… Si es una palabra nueva, la estoy escribiendo para ti ✍️`, `Let me think about “${esc(c.q)}”… If it’s a new word, I’m writing it for you ✍️`)
+          : L(`Buscando «${esc(c.q)}»…`, `Looking up “${esc(c.q)}”…`);
       els.result.innerHTML = `<div class="loading">${mascota('pensando', `${texto}<span class="dots"></span>`)}</div>`;
     }
   }
@@ -689,7 +721,7 @@
     if (id !== busquedaActual) return;
     state.current = { type: 'home', word: w };
     renderResult();
-    document.title = 'Cerebrito · Diccionario para todas las edades';
+    document.title = L('Cerebrito · Diccionario para todas las edades', 'Cerebrito · A dictionary for all ages');
   }
 
   // =========================================================
@@ -708,7 +740,7 @@
   function renderAlphabet() {
     const ex = state.explore;
     els.alphabet.innerHTML = ['Todas', ...ex.letras].map(l =>
-      `<button type="button" class="letter ${ex.letra === l ? 'on' : ''}" data-letter="${esc(l)}" aria-pressed="${ex.letra === l}">${esc(l)}</button>`
+      `<button type="button" class="letter ${ex.letra === l ? 'on' : ''}" data-letter="${esc(l)}" aria-pressed="${ex.letra === l}">${esc(l === 'Todas' ? L('Todas', 'All') : l)}</button>`
     ).join('');
   }
 
@@ -719,19 +751,20 @@
       ex.palabras = [];
       ex.letras = await Fuente.letras();
       renderAlphabet();
-      els.exploreGrid.innerHTML = '<div class="loading">Cargando<span class="dots"></span></div>';
+      els.exploreGrid.innerHTML = `<div class="loading">${L('Cargando', 'Loading')}<span class="dots"></span></div>`;
     }
     const r = await Fuente.listar(ex.letra, ex.pagina);
     ex.paginas = r.paginas;
     ex.palabras = [...ex.palabras, ...r.palabras];
     els.exploreGrid.innerHTML = ex.palabras.length
       ? ex.palabras.map(miniCard).join('')
-      : `<div class="empty">${mascota('confundido', 'Todavía no hay palabras con esta letra. ¡Pronto llegarán más!')}</div>`;
+      : `<div class="empty">${mascota('confundido', L('Todavía no hay palabras con esta letra. ¡Pronto llegarán más!', 'No words with this letter yet. More are coming soon!'))}</div>`;
     els.exploreMore.hidden = ex.pagina >= ex.paginas;
   }
 
   // ---------- Explorar por temas ----------
-  const numero = n => Number(n).toLocaleString('es-DO');
+  const numero = n => Number(n).toLocaleString(LOCALE);
+  const nPalabras = n => `${numero(n)} ${n === 1 ? L('palabra', 'word') : L('palabras', 'words')}`;
 
   /** Muestra una de las 3 partes de Explorar: 'temas', 'tema' o 'abc'. */
   function mostrarParteExplorar(parte) {
@@ -752,8 +785,8 @@
 
   async function loadTemas() {
     mostrarParteExplorar('temas');
-    document.title = 'Explorar por temas · Cerebrito';
-    if (!state.categorias) els.temasGrid.innerHTML = '<div class="loading">Cargando<span class="dots"></span></div>';
+    document.title = L('Explorar por temas · Cerebrito', 'Explore by topic · Cerebrito');
+    if (!state.categorias) els.temasGrid.innerHTML = `<div class="loading">${L('Cargando', 'Loading')}<span class="dots"></span></div>`;
     const temas = await cargarCategorias();
     els.temasGrid.innerHTML = temas.length
       ? temas.map((c, i) => `
@@ -761,9 +794,9 @@
           <span class="tema-card-emoji" aria-hidden="true">${esc(c.emoji)}</span>
           <strong>${esc(c.nombre)}</strong>
           <small>${esc(c.desc)}</small>
-          <span class="tema-card-n">${numero(c.total)} ${c.total === 1 ? 'palabra' : 'palabras'}</span>
+          <span class="tema-card-n">${nPalabras(c.total)}</span>
         </a>`).join('')
-      : `<div class="empty">${mascota('confundido', 'Todavía no hay temas. ¡Pronto llegarán palabras!')}</div>`;
+      : `<div class="empty">${mascota('confundido', L('Todavía no hay temas. ¡Pronto llegarán palabras!', 'No topics yet. Words are coming soon!'))}</div>`;
   }
 
   async function loadTema(id, { reset = true } = {}) {
@@ -772,13 +805,13 @@
     if (reset) {
       Object.assign(t, { id, info: null, pagina: 1, paginas: 1, total: 0, palabras: [] });
       els.temaCab.innerHTML = '';
-      els.temaGrid.innerHTML = '<div class="loading">Cargando<span class="dots"></span></div>';
+      els.temaGrid.innerHTML = `<div class="loading">${L('Cargando', 'Loading')}<span class="dots"></span></div>`;
       els.temaMas.hidden = true;
     }
     const r = await Fuente.categoria(id, t.pagina);
     if (t.id !== id) return;                          // el usuario ya se fue a otro tema
     if (!r) {
-      els.temaGrid.innerHTML = `<div class="empty">${mascota('confundido', 'No encontramos ese tema.')}</div>`;
+      els.temaGrid.innerHTML = `<div class="empty">${mascota('confundido', L('No encontramos ese tema.', 'We could not find that topic.'))}</div>`;
       return;
     }
     Object.assign(t, { info: r.categoria, paginas: r.paginas, total: r.total, palabras: [...t.palabras, ...r.palabras] });
@@ -790,14 +823,14 @@
         <span class="tema-card-emoji" aria-hidden="true">${esc(r.categoria.emoji)}</span>
         <div>
           <h2>${esc(r.categoria.nombre)}</h2>
-          <p>${esc(r.categoria.desc)} · <strong>${numero(r.total)}</strong> ${r.total === 1 ? 'palabra' : 'palabras'}</p>
+          <p>${esc(r.categoria.desc)} · <strong>${nPalabras(r.total)}</strong></p>
         </div>
-        <a class="tema-volver" href="#/explorar">← Todos los temas</a>`;
+        <a class="tema-volver" href="#/explorar">${L('← Todos los temas', '← All topics')}</a>`;
       document.title = `${r.categoria.nombre} · Cerebrito`;
     }
     els.temaGrid.innerHTML = t.palabras.length
       ? t.palabras.map(miniCard).join('')
-      : `<div class="empty">${mascota('confundido', 'Este tema todavía no tiene palabras. ¡Pronto llegarán!')}</div>`;
+      : `<div class="empty">${mascota('confundido', L('Este tema todavía no tiene palabras. ¡Pronto llegarán!', 'This topic has no words yet. They are coming soon!'))}</div>`;
     els.temaMas.hidden = t.pagina >= t.paginas;
   }
 
@@ -807,7 +840,7 @@
     els.exModos.hidden = state.modo !== 'servidor';
     if (state.modo !== 'servidor' || param === 'abc') {
       mostrarParteExplorar('abc');
-      document.title = 'Explorar de la A a la Z · Cerebrito';
+      document.title = L('Explorar de la A a la Z · Cerebrito', 'Explore A to Z · Cerebrito');
       return loadExplore();
     }
     if (param && /^[a-z]{2,20}$/.test(param)) return loadTema(param);
@@ -816,8 +849,8 @@
 
   function renderFavs() {
     els.favGrid.innerHTML = state.favs.length
-      ? [...state.favs].sort((a, b) => a.palabra.localeCompare(b.palabra, 'es')).map(miniCard).join('')
-      : `<div class="empty">${mascota('durmiendo', 'Aún no tienes favoritos… Toca el 🤍 en cualquier palabra para guardarla aquí.')}</div>`;
+      ? [...state.favs].sort((a, b) => a.palabra.localeCompare(b.palabra, IDIOMA.actual)).map(miniCard).join('')
+      : `<div class="empty">${mascota('durmiendo', L('Aún no tienes favoritos… Toca el 🤍 en cualquier palabra para guardarla aquí.', 'You have no favorites yet… Tap the 🤍 on any word to save it here.'))}</div>`;
   }
 
   // =========================================================
@@ -828,6 +861,16 @@
     if (location.hash === target) route();
     else location.hash = target;
     requestAnimationFrame(() => els.result.scrollIntoView({ block: 'start' }));
+  }
+
+  // Secciones que todavía no están traducidas: en inglés se muestran en español con un aviso
+  const SOLO_ESPANOL = ['juegos', 'estudio', 'cuentos', 'paises', 'pais'];
+  function avisoSoloEspanol(v) {
+    if (!EN || !SOLO_ESPANOL.includes(v)) return;
+    const seccion = $(`#view-${v}`);
+    if (!seccion || $('.aviso-idioma', seccion)) return;
+    seccion.insertAdjacentHTML('afterbegin',
+      '<p class="aviso-idioma"><span aria-hidden="true">🇪🇸</span> This section is in Spanish for now. We’re translating it into English. Coming soon!</p>');
   }
 
   function route() {
@@ -843,6 +886,7 @@
       return route();
     }
     state.vista = v;
+    avisoSoloEspanol(v);
 
     $$('.view').forEach(s => { s.hidden = s.id !== `view-${v}`; });
     $$('[data-nav]').forEach(a => {
@@ -872,7 +916,7 @@
       else location.hash = '#/paises';
     } else {
       renderFavs();
-      document.title = 'Favoritos · Cerebrito';
+      document.title = L('Favoritos · Cerebrito', 'Favorites · Cerebrito');
     }
   }
 
@@ -911,13 +955,13 @@
       // Las parecidas (posibles errores de escritura) van debajo de un pequeño título
       const primeraParecida = list.findIndex(w => w.coincidencia === 'parecida');
       els.sugg.innerHTML = list.map((w, i) =>
-        `${i === primeraParecida ? '<li class="sugg-header" role="presentation">🤔 ¿Quizás quisiste decir?</li>' : ''}
+        `${i === primeraParecida ? `<li class="sugg-header" role="presentation">${L('🤔 ¿Quizás quisiste decir?', '🤔 Did you mean?')}</li>` : ''}
         <li role="option" id="sug-${i}" data-word="${esc(w.palabra)}" aria-selected="false">
           <span aria-hidden="true">${esc(w.emoji)}</span> ${esc(w.palabra)} <small>${esc(w.tipo)}</small>
         </li>`).join('') +
-        (listaPaises.length ? '<li class="sugg-header" role="presentation">🌎 Países</li>' + listaPaises.map((p, i) =>
+        (listaPaises.length ? `<li class="sugg-header" role="presentation">${L('🌎 Países', '🌎 Countries')}</li>` + listaPaises.map((p, i) =>
           `<li role="option" id="sug-p${i}" data-pais="${p.codigo}" aria-selected="false">
-            <img class="flag-xs" src="${API_BASE}/banderas/${p.codigo2}.svg" alt="" width="20" height="15"> ${esc(p.nombre)} <small>país · ${esc(p.continente)}</small>
+            <img class="flag-xs" src="${API_BASE}/banderas/${p.codigo2}.svg" alt="" width="20" height="15"> ${esc(p.nombre)} <small>${L('país', 'country')} · ${esc(p.continente)}</small>
           </li>`).join('') : '');
       els.sugg.hidden = false;
       els.input.setAttribute('aria-expanded', 'true');
@@ -942,8 +986,8 @@
   els.form.addEventListener('submit', e => {
     e.preventDefault();
     const q = els.input.value.trim();
-    if (!q) return toast('Escribe una palabra para buscar ✏️');
-    if (!VALID_QUERY.test(q)) return toast('Usa solo letras (máx. 40) 🙂');
+    if (!q) return toast(L('Escribe una palabra para buscar ✏️', 'Type a word to look up ✏️'));
+    if (!VALID_QUERY.test(q)) return toast(L('Usa solo letras (máx. 40) 🙂', 'Use letters only (40 max) 🙂'));
     hideSuggestions();
     goWord(q);
   });
@@ -972,7 +1016,7 @@
 
   els.random.addEventListener('click', async () => {
     const w = await Fuente.aleatoria();
-    if (!w) return;
+    if (!w) return toast(L('Todavía no hay palabras guardadas. ¡Busca una!', 'No saved words yet. Look one up!'));
     els.input.value = w.palabra;
     goWord(w.palabra);
   });
@@ -1031,10 +1075,10 @@
       goWord(d.word);
     } else if (d.copy !== undefined) {
       copiarTexto(d.copy).then(ok => {
-        if (!ok) return toast('No se pudo copiar 😕 Selecciona el texto y cópialo a mano.');
-        toast('Definición copiada 📋');
+        if (!ok) return toast(L('No se pudo copiar 😕 Selecciona el texto y cópialo a mano.', 'Could not copy 😕 Select the text and copy it by hand.'));
+        toast(L('Definición copiada 📋', 'Definition copied 📋'));
         const original = t.textContent;
-        t.textContent = '✅ ¡Copiado!';
+        t.textContent = L('✅ ¡Copiado!', '✅ Copied!');
         t.classList.add('copiado');
         setTimeout(() => { t.textContent = original; t.classList.remove('copiado'); }, 1800);
       });
@@ -1048,24 +1092,24 @@
         const w = enVentana && ventanaPalabra?.palabra === d.fav ? ventanaPalabra : state.current.word;
         if (w && w.palabra === d.fav) state.favs = [...state.favs, mini(w)];
       }
-      store.set('favoritos', state.favs);
+      store.set(K('favoritos'), state.favs);
       renderResult();
       if (enVentana && ventanaPalabra) $('#ventana-palabra .ventana-cuerpo').innerHTML = wordCard(ventanaPalabra);
-      toast(on ? 'Quitada de favoritos' : 'Guardada en favoritos 💖');
+      toast(on ? L('Quitada de favoritos', 'Removed from favorites') : L('Guardada en favoritos 💖', 'Saved to favorites 💖'));
     } else if (d.share !== undefined) {
       const url = `${location.origin}${location.pathname}#/palabra/${encodeURIComponent(d.share)}`;
       if (navigator.clipboard) {
-        navigator.clipboard.writeText(url).then(() => toast('Enlace copiado 🔗'), () => toast(url));
+        navigator.clipboard.writeText(url).then(() => toast(L('Enlace copiado 🔗', 'Link copied 🔗')), () => toast(url));
       } else toast(url);
     } else if (d.langToggle !== undefined) {
       const code = d.langToggle;
       if (state.langs.includes(code)) {
-        if (state.langs.length === 1) return toast('Elige al menos un idioma 🌍');
+        if (state.langs.length === 1) return toast(L('Elige al menos un idioma 🌍', 'Choose at least one language 🌍'));
         state.langs = state.langs.filter(l => l !== code);
       } else {
         state.langs = Object.keys(LANGS).filter(l => l === code || state.langs.includes(l));
       }
-      store.set('idiomas', state.langs);
+      store.set(K('idiomas'), state.langs);
       renderLangs();
       renderResult();
     } else if (d.level !== undefined) {

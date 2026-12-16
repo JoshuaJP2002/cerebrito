@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Cerebrito · Diccionario para todas las edades</title>
-  <meta name="description" content="Diccionario con definiciones para niños, jóvenes y adultos, y traducciones a varios idiomas.">
+  <meta name="description" content="Diccionario con definiciones para niños, jóvenes y adultos, y traducciones a varios idiomas." data-en="A dictionary with definitions for kids, teens and adults, plus translations into several languages.">
   <meta name="theme-color" content="#FFD6E0">
   <link rel="icon" type="image/svg+xml" href="img/cerebrito.svg">
   <!-- Letras guardadas en el propio servidor (más rápido que pedirlas a Google) -->
@@ -14,29 +14,31 @@
   <link rel="stylesheet" href="css/cuentos.css">
   <link rel="stylesheet" href="css/estudio.css">
   <link rel="stylesheet" href="css/cuenta.css">
+  <script src="js/idioma.js"></script>
   <script src="js/tema.js"></script>
 </head>
 <body>
-  <a class="skip-link" href="#main">Saltar al contenido</a>
+  <a class="skip-link" href="#main" data-en="Skip to content">Saltar al contenido</a>
 
   <header class="topbar">
-    <a class="brand" href="#/" aria-label="Cerebrito, inicio">
+    <a class="brand" href="#/" aria-label="Cerebrito, inicio" data-en-aria-label="Cerebrito, home">
       <span class="brand-icon" aria-hidden="true">🧠</span>
       <span class="brand-name">Cerebrito</span>
     </a>
     <div class="topbar-der">
-    <nav class="nav" id="menu-principal" aria-label="Principal">
-      <a href="#/" data-nav="inicio">🔎 <span>Buscar</span></a>
-      <a href="#/explorar" data-nav="explorar">🧭 <span>Explorar</span></a>
-      <a href="#/paises" data-nav="paises">🌎 <span>Países</span></a>
-      <a href="#/juegos" data-nav="juegos">🎮 <span>Juegos</span></a>
-      <a href="#/estudio" data-nav="estudio">📚 <span>Estudio</span></a>
-      <a href="#/cuentos" data-nav="cuentos">📖 <span>Cuentos</span></a>
-      <a href="#/favoritos" data-nav="favoritos">💖 <span>Favoritos</span></a>
+    <nav class="nav" id="menu-principal" aria-label="Principal" data-en-aria-label="Main">
+      <a href="#/" data-nav="inicio">🔎 <span data-en="Search">Buscar</span></a>
+      <a href="#/explorar" data-nav="explorar">🧭 <span data-en="Explore">Explorar</span></a>
+      <a href="#/paises" data-nav="paises">🌎 <span data-en="Countries">Países</span></a>
+      <a href="#/juegos" data-nav="juegos">🎮 <span data-en="Games">Juegos</span></a>
+      <a href="#/estudio" data-nav="estudio">📚 <span data-en="Study">Estudio</span></a>
+      <a href="#/cuentos" data-nav="cuentos">📖 <span data-en="Stories">Cuentos</span></a>
+      <a href="#/favoritos" data-nav="favoritos">💖 <span data-en="Favorites">Favoritos</span></a>
     </nav>
-    <a href="#/cuenta" id="cuenta-btn" class="cuenta-btn" aria-label="Entrar o crear cuenta" title="Entrar">👤</a>
+    <a href="#/cuenta" id="cuenta-btn" class="cuenta-btn" aria-label="Entrar o crear cuenta" title="Entrar" data-en-aria-label="Sign in or create an account" data-en-title="Sign in">👤</a>
+    <button type="button" id="idioma-btn" class="tema-btn idioma-btn" aria-label="View the page in English" title="English">EN</button>
     <button type="button" id="tema-btn" class="tema-btn" aria-label="Cambiar a modo noche" aria-pressed="false" title="Modo noche">🌙</button>
-    <button type="button" id="menu-btn" class="menu-btn" aria-label="Abrir menú" aria-expanded="false" aria-controls="menu-principal">
+    <button type="button" id="menu-btn" class="menu-btn" aria-label="Abrir menú" data-en-aria-label="Open menu" aria-expanded="false" aria-controls="menu-principal">
       <span class="menu-icono" aria-hidden="true"><span></span><span></span><span></span></span>
     </button>
     </div>
@@ -47,35 +49,35 @@
     <section id="view-inicio" class="view">
       <div class="hero">
         <span id="mode-badge" class="mode-badge" role="status"></span>
-        <h1>Descubre qué significan las palabras</h1>
-        <p class="hero-sub">Definiciones fáciles para niños y jóvenes, definiciones completas para adultos y traducciones a varios idiomas.</p>
+        <h1 data-en="Discover what words mean">Descubre qué significan las palabras</h1>
+        <p class="hero-sub" data-en="Easy definitions for kids and teens, complete definitions for adults, and translations into several languages.">Definiciones fáciles para niños y jóvenes, definiciones completas para adultos y traducciones a varios idiomas.</p>
 
         <form id="search-form" class="search" role="search" autocomplete="off">
-          <label for="search-input" class="sr-only">Buscar una palabra</label>
-          <input id="search-input" type="search" placeholder="Escribe una palabra… ej. mariposa" maxlength="40"
+          <label for="search-input" class="sr-only" data-en="Look up a word">Buscar una palabra</label>
+          <input id="search-input" type="search" placeholder="Escribe una palabra… ej. mariposa" data-en-placeholder="Type a word… e.g. butterfly" maxlength="40"
                  role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="suggestions">
-          <button type="submit" class="btn-primary">Buscar</button>
+          <button type="submit" class="btn-primary" data-en="Search">Buscar</button>
           <ul id="suggestions" class="suggestions" role="listbox" hidden></ul>
         </form>
 
         <div class="controls">
           <div class="control-group">
-            <span class="control-label" id="level-label">¿Para quién es la definición?</span>
+            <span class="control-label" id="level-label" data-en="Who is the definition for?">¿Para quién es la definición?</span>
             <div id="levels" class="segmented" role="radiogroup" aria-labelledby="level-label">
-              <button type="button" role="radio" data-level="kids">🧒 Niños y jóvenes</button>
-              <button type="button" role="radio" data-level="adults">🧑 Adultos</button>
-              <button type="button" role="radio" data-level="both">✨ Ambos</button>
+              <button type="button" role="radio" data-level="kids" data-en="🧒 Kids and teens">🧒 Niños y jóvenes</button>
+              <button type="button" role="radio" data-level="adults" data-en="🧑 Adults">🧑 Adultos</button>
+              <button type="button" role="radio" data-level="both" data-en="✨ Both">✨ Ambos</button>
             </div>
           </div>
           <div class="control-group">
-            <span class="control-label" id="langs-label">Traducir a:</span>
+            <span class="control-label" id="langs-label" data-en="Translate to:">Traducir a:</span>
             <div id="langs" class="chips" role="group" aria-labelledby="langs-label"></div>
           </div>
         </div>
 
         <div class="hero-extra">
           <div id="recent" class="recent"></div>
-          <button type="button" id="random-btn" class="btn-soft">🎲 Palabra al azar</button>
+          <button type="button" id="random-btn" class="btn-soft" data-en="🎲 Random word">🎲 Palabra al azar</button>
         </div>
       </div>
 
@@ -85,12 +87,12 @@
     <!-- ===== Vista: Explorar ===== -->
     <section id="view-explorar" class="view" hidden>
       <div class="panel-head">
-        <h1>Explorar palabras</h1>
-        <p class="hero-sub"><span id="word-count">0</span> palabras con definición para cada edad.</p>
+        <h1 data-en="Explore words">Explorar palabras</h1>
+        <p class="hero-sub"><span id="word-count">0</span> <span data-en="words with a definition for every age.">palabras con definición para cada edad.</span></p>
       </div>
-      <nav class="explorar-modos" id="explorar-modos" aria-label="Cómo explorar">
-        <a href="#/explorar" data-modo="temas">📚 Por temas</a>
-        <a href="#/explorar/abc" data-modo="abc">🔤 De la A a la Z</a>
+      <nav class="explorar-modos" id="explorar-modos" aria-label="Cómo explorar" data-en-aria-label="How to explore">
+        <a href="#/explorar" data-modo="temas" data-en="📚 By topic">📚 Por temas</a>
+        <a href="#/explorar/abc" data-modo="abc" data-en="🔤 A to Z">🔤 De la A a la Z</a>
       </nav>
 
       <!-- Todos los temas -->
@@ -103,16 +105,16 @@
         <div id="tema-cabecera" class="tema-cabecera"></div>
         <div id="tema-grid" class="grid"></div>
         <div class="more-wrap">
-          <button type="button" id="tema-mas" class="btn-soft" hidden>⬇️ Cargar más palabras</button>
+          <button type="button" id="tema-mas" class="btn-soft" hidden data-en="⬇️ Load more words">⬇️ Cargar más palabras</button>
         </div>
       </div>
 
       <!-- De la A a la Z -->
       <div id="explorar-abc" hidden>
-        <div id="alphabet" class="alphabet" role="group" aria-label="Filtrar por letra"></div>
+        <div id="alphabet" class="alphabet" role="group" aria-label="Filtrar por letra" data-en-aria-label="Filter by letter"></div>
         <div id="explore-grid" class="grid"></div>
         <div class="more-wrap">
-          <button type="button" id="explore-more" class="btn-soft" hidden>⬇️ Cargar más palabras</button>
+          <button type="button" id="explore-more" class="btn-soft" hidden data-en="⬇️ Load more words">⬇️ Cargar más palabras</button>
         </div>
       </div>
     </section>
@@ -120,8 +122,8 @@
     <!-- ===== Vista: Favoritos ===== -->
     <section id="view-favoritos" class="view" hidden>
       <div class="panel-head">
-        <h1>Mis favoritos</h1>
-        <p class="hero-sub">Las palabras que guardaste se quedan en este dispositivo.</p>
+        <h1 data-en="My favorites">Mis favoritos</h1>
+        <p class="hero-sub" data-en="The words you saved stay on this device.">Las palabras que guardaste se quedan en este dispositivo.</p>
       </div>
       <div id="fav-grid" class="grid"></div>
     </section>
@@ -188,28 +190,28 @@
           <span class="footer-mascota" aria-hidden="true">🧠</span>
           <div>
             <p class="footer-nombre">Cerebrito</p>
-            <p class="footer-lema">Diccionario y enciclopedia escolar para niños, jóvenes y adultos.</p>
+            <p class="footer-lema" data-en="A dictionary and school encyclopedia for kids, teens and adults.">Diccionario y enciclopedia escolar para niños, jóvenes y adultos.</p>
           </div>
         </div>
 
         <nav class="footer-col" aria-labelledby="footer-explora">
-          <h2 id="footer-explora">Explora</h2>
+          <h2 id="footer-explora" data-en="Explore">Explora</h2>
           <ul>
-            <li><a href="#/">🔎 Buscar palabras</a></li>
-            <li><a href="#/explorar">🧭 Explorar por temas</a></li>
-            <li><a href="#/paises">🌎 Países del mundo</a></li>
-            <li><a href="#/juegos">🎮 Juegos de palabras</a></li>
-            <li><a href="#/estudio">📚 Estudio</a></li>
-            <li><a href="#/cuentos">📖 Cuentos</a></li>
-            <li><a href="#/favoritos">💖 Mis favoritos</a></li>
+            <li><a href="#/" data-en="🔎 Look up words">🔎 Buscar palabras</a></li>
+            <li><a href="#/explorar" data-en="🧭 Explore by topic">🧭 Explorar por temas</a></li>
+            <li><a href="#/paises" data-en="🌎 Countries of the world">🌎 Países del mundo</a></li>
+            <li><a href="#/juegos" data-en="🎮 Word games">🎮 Juegos de palabras</a></li>
+            <li><a href="#/estudio" data-en="📚 Study">📚 Estudio</a></li>
+            <li><a href="#/cuentos" data-en="📖 Stories">📖 Cuentos</a></li>
+            <li><a href="#/favoritos" data-en="💖 My favorites">💖 Mis favoritos</a></li>
           </ul>
         </nav>
       </div>
 
       <div class="footer-base">
-        <p>Hecho con 💜 por <strong>Joshua Jimenez</strong> · © <span id="footer-anio">2026</span></p>
+        <p><span data-en="Made with 💜 by">Hecho con 💜 por</span> <strong>Joshua Jimenez</strong> · © <span id="footer-anio">2026</span></p>
         <div class="footer-acciones">
-          <button type="button" class="footer-btn" id="footer-arriba">↑ Volver arriba</button>
+          <button type="button" class="footer-btn" id="footer-arriba" data-en="↑ Back to top">↑ Volver arriba</button>
         </div>
       </div>
     </div>

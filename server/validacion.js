@@ -6,6 +6,11 @@ export const IDIOMAS = ['en', 'fr', 'pt', 'it', 'de'];
 export const MENSAJE_SOLO_ADULTOS =
   'Esta palabra es para personas adultas. Si tienes dudas, pregúntale a un adulto de confianza.';
 
+// Lo que cambia en el diccionario de inglés: traduce al español (no al inglés) y avisa en inglés
+export const IDIOMAS_EN = ['es', 'fr', 'pt', 'it', 'de'];
+export const MENSAJE_SOLO_ADULTOS_EN = 'This word is for adults. If you have questions, ask an adult you trust.';
+export const OPCIONES_EN = { idiomas: IDIOMAS_EN, mensajeAdultos: MENSAJE_SOLO_ADULTOS_EN };
+
 export class ErrorValidacion extends Error {}
 
 function texto(valor, max, campo, { opcional = false } = {}) {
@@ -43,7 +48,7 @@ export function sugerenciasDeIA(obj) {
  * Devuelve la entrada limpia, o null si la IA dijo que la palabra no existe.
  * Lanza ErrorValidacion si la respuesta está mal formada.
  */
-export function validarEntrada(obj) {
+export function validarEntrada(obj, { idiomas = IDIOMAS, mensajeAdultos = MENSAJE_SOLO_ADULTOS } = {}) {
   if (!obj || typeof obj !== 'object' || Array.isArray(obj)) throw new ErrorValidacion('La respuesta no es un objeto');
   if (obj.existe === false) return null;
   if (obj.existe !== true) throw new ErrorValidacion('Falta el campo "existe"');
@@ -55,7 +60,7 @@ export function validarEntrada(obj) {
 
   const trad = obj.traducciones;
   if (!trad || typeof trad !== 'object') throw new ErrorValidacion('Faltan las traducciones');
-  const traducciones = Object.fromEntries(IDIOMAS.map(c => [c, texto(trad[c], 80, `traducciones.${c}`)]));
+  const traducciones = Object.fromEntries(idiomas.map(c => [c, texto(trad[c], 80, `traducciones.${c}`)]));
 
   const sinonimos = Array.isArray(obj.sinonimos)
     ? obj.sinonimos.filter(s => typeof s === 'string' && s.trim() && s.length <= 40).map(s => s.trim()).slice(0, 4)
@@ -67,7 +72,7 @@ export function validarEntrada(obj) {
     tipo: texto(obj.tipo, 40, 'tipo'),
     silabas: texto(obj.silabas, 80, 'silabas'),
     aptaNinos,
-    simple: aptaNinos ? texto(obj.simple, 400, 'simple') : MENSAJE_SOLO_ADULTOS,
+    simple: aptaNinos ? texto(obj.simple, 400, 'simple') : mensajeAdultos,
     ejemploSimple: aptaNinos ? texto(obj.ejemploSimple, 300, 'ejemploSimple') : '',
     adulto: texto(obj.adulto, 800, 'adulto'),
     ejemploAdulto: texto(obj.ejemploAdulto, 300, 'ejemploAdulto'),

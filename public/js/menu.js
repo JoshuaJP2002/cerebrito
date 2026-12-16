@@ -10,13 +10,14 @@
   const barra = document.querySelector('.topbar');
   if (!boton || !menu || !barra) return;
   const ANGOSTA = window.matchMedia('(max-width: 1100px)');
+  const L = window.L || (es => es);
 
   const abierto = () => barra.classList.contains('menu-abierto');
 
   function abrir() {
     barra.classList.add('menu-abierto');
     boton.setAttribute('aria-expanded', 'true');
-    boton.setAttribute('aria-label', 'Cerrar menú');
+    boton.setAttribute('aria-label', L('Cerrar menú', 'Close menu'));
     (menu.querySelector('a.active') || menu.querySelector('a'))?.focus();
   }
 
@@ -24,7 +25,7 @@
     if (!abierto()) return;
     barra.classList.remove('menu-abierto');
     boton.setAttribute('aria-expanded', 'false');
-    boton.setAttribute('aria-label', 'Abrir menú');
+    boton.setAttribute('aria-label', L('Abrir menú', 'Open menu'));
     if (devolverFoco) boton.focus();
   }
 

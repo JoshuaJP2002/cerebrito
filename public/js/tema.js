@@ -14,6 +14,7 @@
   const HORA_NOCHE = 19;  // 7:00 p. m.
   const HORA_DIA = 7;     // 7:00 a. m.
   const raiz = document.documentElement;
+  const L = window.L || (es => es);           // idioma.js se carga antes
 
   // Si se abre una sección directo (#/cuentos, #/juegos…), el contenido espera invisible
   // hasta que app.js la muestre: evita que primero se vea el inicio y luego "brinque".
@@ -56,8 +57,8 @@
     if (btn) {
       const noche = tema === 'noche';
       btn.textContent = noche ? '☀️' : '🌙';
-      btn.setAttribute('aria-label', noche ? 'Cambiar a modo día' : 'Cambiar a modo noche');
-      btn.title = noche ? 'Modo día' : 'Modo noche';
+      btn.setAttribute('aria-label', noche ? L('Cambiar a modo día', 'Switch to day mode') : L('Cambiar a modo noche', 'Switch to night mode'));
+      btn.title = noche ? L('Modo día', 'Day mode') : L('Modo noche', 'Night mode');
       btn.setAttribute('aria-pressed', String(noche));
     }
   }

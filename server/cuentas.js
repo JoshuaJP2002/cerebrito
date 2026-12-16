@@ -17,6 +17,7 @@ import {
 } from './seguridad.js';
 import { verificarTokenGoogle } from './google.js';
 import { crearCorreo } from './correo.js';
+import { traducirMensajes, pideIngles } from './textos-en.js';
 
 export const COOKIE = 'cb_sesion';
 const DIAS_SESION = 30;
@@ -28,6 +29,7 @@ export const AVATARES = ['🦊', '🐼', '🐯', '🦁', '🐸', '🐵', '🦄',
 // Lo único que se puede guardar como avance de un perfil (lo mismo que la app guarda en el dispositivo)
 export const CLAVES_PROGRESO = [
   'favoritos', 'recientes', 'nivel', 'idiomas',
+  'favoritos-en', 'recientes-en', 'idiomas-en',          // diccionario de inglés
   'cerebrito:progreso', 'cerebrito:cuentos', 'cerebrito:cuentos-letra', 'cerebrito:estudio', 'cerebrito:estudio-notas'
 ];
 const MAX_VALOR = 100_000;          // caracteres por clave
@@ -222,6 +224,7 @@ const quitarCookie = (req, res) => res.clearCookie(COOKIE, { httpOnly: true, sam
 export function crearRutasCuentas({ sql, googleClienteId = '', verificarGoogle = verificarTokenGoogle, correo = crearCorreo(), limites = {}, premiumLocal = false }) {
   const datos = crearDatos(sql);
   const r = express.Router();
+  r.use(traducirMensajes);              // va primero: también traduce los mensajes de los límites de intentos
   r.use((req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
   r.use(express.json({ limit: '500kb' }));
 
@@ -325,7 +328,7 @@ export function crearRutasCuentas({ sql, googleClienteId = '', verificarGoogle =
     }
     const id = await datos.crearUsuario({ email, nombre, hash: await hashearContrasena(contrasena) });
     await abrirSesion(req, res, id);
-    await enviarVerificacion(id, email);
+    await enviarVerificacion(id, email, pideIngles(req) ? 'en' : 'es');
     const u = await datos.usuarioPorId(id);
     res.status(201).json(publico(u, [], req));
   });
@@ -376,11 +379,11 @@ export function crearRutasCuentas({ sql, googleClienteId = '', verificarGoogle =
   });
 
   // ---------- Recuperar contraseña y confirmar el correo ----------
-  async function enviarVerificacion(usuarioId, email) {
+  async function enviarVerificacion(usuarioId, email, idioma = 'es') {
     if (!correo.disponible) return;
     const token = nuevoToken();
     await datos.crearTokenCorreo(usuarioId, 'verificar', huella(token), 7 * 24 * 60);
-    await correo.verificar(email, token);
+    await correo.verificar(email, token, idioma);
   }
 
   const pedidosPorEmail = new Map();     // máximo 3 correos de recuperación por hora a la misma dirección
@@ -402,7 +405,7 @@ export function crearRutasCuentas({ sql, googleClienteId = '', verificarGoogle =
       if (!u) return;
       const token = nuevoToken();
       await datos.crearTokenCorreo(u.id, 'restablecer', huella(token), 30);
-      await correo.recuperar(email, token);
+      await correo.recuperar(email, token, pideIngles(req) ? 'en' : 'es');
     } catch (err) { console.warn('[CUENTAS] olvide:', err.message); }
   });
 
@@ -437,7 +440,7 @@ export function crearRutasCuentas({ sql, googleClienteId = '', verificarGoogle =
 
   r.post('/reenviar-verificacion', requiereSesion, limiteAcceso, async (req, res) => {
     const u = req.sesion.usuario;
-    if (!u.verificado) await enviarVerificacion(u.id, u.email);
+    if (!u.verificado) await enviarVerificacion(u.id, u.email, pideIngles(req) ? 'en' : 'es');
     res.json({ ok: true });
   });
 

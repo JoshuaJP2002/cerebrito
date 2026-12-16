@@ -10,7 +10,8 @@ export function crearCorreo({ apiKey = '', remitente = '', urlPublica = '', fetc
   const local = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(urlPublica);
   const configurado = Boolean(apiKey && remitente && urlPublica);
 
-  async function enviar({ para, asunto, titulo, parrafos, boton, enlace }) {
+  async function enviar({ para, asunto, titulo, parrafos, boton, enlace, idioma = 'es' }) {
+    const en = idioma === 'en';
     if (!configurado) {
       if (local) console.log(`📧 [correo de prueba para ${para}] ${asunto}\n   ${enlace}`);
       return local;
@@ -22,10 +23,10 @@ export function crearCorreo({ apiKey = '', remitente = '', urlPublica = '', fetc
         <p style="text-align:center;margin:28px 0">
           <a href="${esc(enlace)}" style="background:#A88DF0;color:#fff;padding:14px 24px;border-radius:999px;text-decoration:none;font-weight:bold">${esc(boton)}</a>
         </p>
-        <p style="font-size:13px;color:#6B6684">Si el botón no funciona, copia este enlace en tu navegador:<br>${esc(enlace)}</p>
-        <p style="font-size:13px;color:#6B6684">Si no pediste esto, puedes ignorar este correo: tu cuenta sigue segura.</p>
+        <p style="font-size:13px;color:#6B6684">${en ? 'If the button does not work, copy this link into your browser:' : 'Si el botón no funciona, copia este enlace en tu navegador:'}<br>${esc(enlace)}</p>
+        <p style="font-size:13px;color:#6B6684">${en ? 'If you did not ask for this, you can ignore this email: your account is still safe.' : 'Si no pediste esto, puedes ignorar este correo: tu cuenta sigue segura.'}</p>
       </div>`;
-    const texto = `${titulo}\n\n${parrafos.join('\n\n')}\n\n${boton}: ${enlace}\n\nSi no pediste esto, ignora este correo.`;
+    const texto = `${titulo}\n\n${parrafos.join('\n\n')}\n\n${boton}: ${enlace}\n\n${en ? 'If you did not ask for this, ignore this email.' : 'Si no pediste esto, ignora este correo.'}`;
     try {
       const res = await fetchFn('https://api.resend.com/emails', {
         method: 'POST',
@@ -45,7 +46,14 @@ export function crearCorreo({ apiKey = '', remitente = '', urlPublica = '', fetc
 
   return {
     disponible: configurado || local,
-    recuperar: (para, token) => enviar({
+    recuperar: (para, token, idioma = 'es') => enviar(idioma === 'en' ? {
+      para, idioma,
+      asunto: 'Reset your Cerebrito password',
+      titulo: 'Reset your password',
+      parrafos: ['Someone (probably you) asked to change the password of your Cerebrito account.', 'The link works only once and expires in 30 minutes.'],
+      boton: 'Create a new password',
+      enlace: url(`restablecer/${token}`)
+    } : {
       para,
       asunto: 'Restablece tu contraseña de Cerebrito',
       titulo: 'Restablece tu contraseña',
@@ -53,7 +61,14 @@ export function crearCorreo({ apiKey = '', remitente = '', urlPublica = '', fetc
       boton: 'Crear una contraseña nueva',
       enlace: url(`restablecer/${token}`)
     }),
-    verificar: (para, token) => enviar({
+    verificar: (para, token, idioma = 'es') => enviar(idioma === 'en' ? {
+      para, idioma,
+      asunto: 'Confirm your email on Cerebrito',
+      titulo: 'Welcome to Cerebrito!',
+      parrafos: ['Confirm that this email is yours to protect your account and to recover it if you forget your password.', 'The link expires in 7 days.'],
+      boton: 'Confirm my email',
+      enlace: url(`verificar/${token}`)
+    } : {
       para,
       asunto: 'Confirma tu correo en Cerebrito',
       titulo: '¡Bienvenido a Cerebrito!',

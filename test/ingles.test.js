@@ -1,0 +1,181 @@
+// Diccionario de inglés: tablas aparte, IA en inglés, temas en inglés. Ejecuta: npm test
+import { test, describe, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { abrirBaseDeDatos } from '../server/db.js';
+import { crearDiccionario } from '../server/diccionario.js';
+import { crearApp } from '../server/app.js';
+import { crearCategorias, leerCategorias } from '../server/categorias.js';
+import { crearIndice } from '../server/indice.js';
+import { validarEntrada, OPCIONES_EN, ErrorValidacion } from '../server/validacion.js';
+import { crearGeneradorIA, PROMPT_SISTEMA_EN } from '../server/ia.js';
+
+const CARPETA_TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'cerebrito-en-'));
+process.on('exit', () => { try { fs.rmSync(CARPETA_TMP, { recursive: true, force: true }); } catch { /* nada */ } });
+
+const perro = {
+  existe: true, palabra: 'perro', emoji: '🐶', tipo: 'sustantivo masculino', silabas: 'pe·rro', apta_ninos: true,
+  simple: 'Animal que ladra.', ejemploSimple: 'Mi perro juega.', adulto: 'Mamífero doméstico.', ejemploAdulto: 'El perro guarda la casa.',
+  sinonimos: ['can'], traducciones: { en: 'dog', fr: 'chien', pt: 'cão', it: 'cane', de: 'Hund' }
+};
+const dog = {
+  existe: true, palabra: 'dog', emoji: '🐶', tipo: 'noun', silabas: 'dog', apta_ninos: true,
+  simple: 'A pet animal that barks.', ejemploSimple: 'My dog likes to play.', adulto: 'A domesticated carnivorous mammal.',
+  ejemploAdulto: 'The dog guarded the house.', sinonimos: ['puppy'], traducciones: { es: 'el perro', fr: 'chien', pt: 'cão', it: 'cane', de: 'Hund' }
+};
+
+describe('validación en inglés', () => {
+  test('pide traducciones al español (no al inglés)', () => {
+    const e = validarEntrada(dog, OPCIONES_EN);
+    assert.deepEqual(Object.keys(e.traducciones), ['es', 'fr', 'pt', 'it', 'de']);
+    assert.equal(e.traducciones.es, 'el perro');
+    assert.throws(() => validarEntrada(perro, OPCIONES_EN), ErrorValidacion);  // le falta "es"
+  });
+
+  test('una palabra solo para adultos avisa en inglés', () => {
+    const e = validarEntrada({ ...dog, apta_ninos: false, simple: '', ejemploSimple: '' }, OPCIONES_EN);
+    assert.match(e.simple, /adults/);
+  });
+
+  test('el generador en inglés usa su propio prompt', async () => {
+    let enviado;
+    const fetchFn = async (url, op) => {
+      enviado = JSON.parse(op.body);
+      return { ok: true, json: async () => ({ content: [{ type: 'text', text: JSON.stringify(dog) }] }) };
+    };
+    const generar = crearGeneradorIA({ apiKey: 'x', fetchFn, sistema: PROMPT_SISTEMA_EN, idioma: 'en' });
+    await generar('dogs');
+    assert.equal(enviado.system, PROMPT_SISTEMA_EN);
+    assert.equal(enviado.messages[0].content, 'Word: "dogs"');
+  });
+});
+
+describe('temas en inglés', () => {
+  test('los títulos en inglés se vuelven temas y "Adverbs" no cae en "Verbs"', () => {
+    const m = leerCategorias('# ---------- Animals ----------\ndog\ncat\n# ---------- Verbs ----------\nrun\n# ---------- Adverbs and useful words ----------\nalways\n', 'en');
+    assert.deepEqual(m.get('animales'), ['cat', 'dog']);
+    assert.deepEqual(m.get('verbos'), ['run']);
+    assert.deepEqual(m.get('adverbios'), ['always']);
+  });
+
+  test('la lista real tiene palabras en cada tema', () => {
+    const c = crearCategorias({ ruta: new URL('../data/palabras-ingles.txt', import.meta.url), idioma: 'en' });
+    for (const t of c.lista()) assert.ok(c.palabrasDe(t.id).length > 10, `${t.id} tiene pocas palabras`);
+    assert.equal(c.info('animales').nombre, 'Animals');
+  });
+});
+
+describe('API con ?lang=en', () => {
+  let server, base, llamadas;
+  before(async () => {
+    const db = await abrirBaseDeDatos({ url: `file:${path.join(CARPETA_TMP, 'bd.db')}` });
+    llamadas = { es: [], en: [] };
+    const generarEs = async t => { llamadas.es.push(t); return t === 'perro' ? perro : { existe: false, quizas: [] }; };
+    const generarEn = async t => { llamadas.en.push(t); return t === 'dogs' || t === 'dog' ? dog : { existe: false, quizas: ['dog'] }; };
+    const dbEn = await db.idioma('en');
+    const indiceEn = crearIndice(dbEn, { refrescarMs: 0 });
+    await indiceEn.recargar();
+    const app = crearApp({
+      db,
+      diccionario: crearDiccionario({ db, generar: generarEs }),
+      categorias: crearCategorias({ texto: '# ---------- Animales ----------\nperro\n' }),
+      idiomas: {
+        en: {
+          db: dbEn, indice: indiceEn,
+          diccionario: crearDiccionario({ db: dbEn, generar: generarEn, indice: indiceEn, validar: e => validarEntrada(e, OPCIONES_EN) }),
+          categorias: crearCategorias({ texto: '# ---------- Animals ----------\ndog\n', idioma: 'en' })
+        }
+      },
+      limites: { general: 1000, busquedas: 1000 }
+    });
+    server = await new Promise(r => { const s = app.listen(0, () => r(s)); });
+    base = `http://127.0.0.1:${server.address().port}/api`;
+  });
+  after(() => server.close());
+  const get = async ruta => { const r = await fetch(base + ruta); return { status: r.status, body: await r.json() }; };
+
+  test('buscar en inglés usa la IA en inglés y guarda aparte', async () => {
+    const r = await get('/palabras/dogs?lang=en');
+    assert.equal(r.status, 200);
+    assert.equal(r.body.palabra.palabra, 'dog');
+    assert.equal(r.body.palabra.traducciones.es, 'el perro');
+    assert.deepEqual(llamadas.en, ['dogs']);
+    assert.deepEqual(llamadas.es, []);
+    // En español "dog" no existe: los diccionarios no se mezclan
+    assert.equal((await get('/sugerencias?q=dog')).body.length, 0);
+    assert.equal((await get('/sugerencias?q=dog&lang=en')).body[0].palabra, 'dog');
+  });
+
+  test('la segunda búsqueda (plural) ya no gasta IA', async () => {
+    const r = await get('/palabras/dogs?lang=en');
+    assert.equal(r.body.nueva, false);
+    assert.equal(llamadas.en.length, 1);
+  });
+
+  test('salud, letras, lista y palabra del día por idioma', async () => {
+    const salud = await get('/salud?lang=en');
+    assert.equal(salud.body.palabras, 1);
+    assert.deepEqual(salud.body.idiomas, ['es', 'en']);
+    assert.equal((await get('/salud')).body.palabras, 0);
+    assert.deepEqual((await get('/letras?lang=en')).body, ['D']);
+    assert.equal((await get('/palabras?lang=en')).body.total, 1);
+    assert.equal((await get('/palabra-del-dia?lang=en')).body.palabra.palabra, 'dog');
+    assert.equal((await get('/palabra-del-dia')).status, 404);
+  });
+
+  test('temas en inglés con nombre en inglés', async () => {
+    const r = await get('/categorias?lang=en');
+    assert.equal(r.body[0].nombre, 'Animals');
+    assert.equal(r.body[0].total, 1);
+    const t = await get('/categorias/animales?lang=en');
+    assert.equal(t.body.palabras[0].palabra, 'dog');
+    assert.deepEqual((await get('/categorias')).body, []);   // en español "perro" aún no está guardada
+  });
+
+  test('los mensajes de error salen en inglés', async () => {
+    const r = await get('/palabras/zzzqqq?lang=en&forzar=1');
+    assert.equal(r.status, 404);
+    assert.equal(r.body.error, 'no-existe');
+    assert.match(r.body.mensaje, /English word/);
+    assert.equal((await get('/categorias/nada?lang=en')).body.mensaje, 'That topic does not exist.');
+  });
+
+  test('un idioma desconocido usa español', async () => {
+    const r = await get('/palabras/perro?lang=xx');
+    assert.equal(r.body.palabra.palabra, 'perro');
+  });
+
+  test('plural inglés terminado en -ies (sin gastar IA)', async () => {
+    const dbEn = await (await abrirBaseDeDatos({ url: `file:${path.join(CARPETA_TMP, 'bd.db')}` })).idioma('en');
+    await dbEn.guardarVarias([validarEntrada({ ...dog, palabra: 'puppy' }, OPCIONES_EN)]);
+    const antes = llamadas.en.length;
+    const r = await get('/palabras/puppies?lang=en');
+    assert.equal(r.body.palabra.palabra, 'puppy');
+    assert.equal(llamadas.en.length, antes);
+  });
+});
+
+describe('mensajes de las cuentas en inglés', () => {
+  test('con X-Idioma: en, los errores salen en inglés; sin él, en español', async () => {
+    const { mensajeEnIngles } = await import('../server/textos-en.js');
+    assert.equal(mensajeEnIngles('El correo o la contraseña no son correctos.'), 'The email or password is not correct.');
+    assert.equal(mensajeEnIngles('Tu cuenta Premium puede tener hasta 3 perfiles.'), 'Your Premium account can have up to 3 profiles.');
+    assert.equal(mensajeEnIngles('Un mensaje sin traducir'), 'Un mensaje sin traducir');
+
+    const db = await abrirBaseDeDatos({ url: `file:${path.join(CARPETA_TMP, 'cuentas.db')}` });
+    const app = crearApp({ db, diccionario: crearDiccionario({ db }), limites: { general: 1000, busquedas: 1000 } });
+    const server = await new Promise(r => { const s = app.listen(0, () => r(s)); });
+    const url = `http://127.0.0.1:${server.address().port}/api/cuentas/entrar`;
+    const entrar = idioma => fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Cerebrito': '1', ...(idioma ? { 'X-Idioma': idioma } : {}) },
+      body: JSON.stringify({ email: 'nadie@correo.com', contrasena: 'una frase cualquiera' })
+    }).then(r => r.json());
+    try {
+      assert.equal((await entrar('en')).mensaje, 'The email or password is not correct.');
+      assert.equal((await entrar()).mensaje, 'El correo o la contraseña no son correctos.');
+    } finally { server.close(); }
+  });
+});

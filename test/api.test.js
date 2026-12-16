@@ -159,7 +159,7 @@ describe('API con IA', () => {
   test('GET /salud', async () => {
     const r = await ctx.get('/salud');
     assert.equal(r.status, 200);
-    assert.deepEqual(r.body, { ok: true, ia: true, palabras: 30 });
+    assert.deepEqual(r.body, { ok: true, ia: true, palabras: 30, idiomas: ['es'] });
   });
 
   test('encuentra palabras de la semilla sin llamar a la IA (y sin importar tildes)', async () => {

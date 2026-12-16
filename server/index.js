@@ -1,7 +1,8 @@
 // Punto de entrada: npm start
 import { abrirBaseDeDatos } from './db.js';
 import { crearDiccionario } from './diccionario.js';
-import { crearGeneradorIA } from './ia.js';
+import { crearGeneradorIA, PROMPT_SISTEMA_EN } from './ia.js';
+import { validarEntrada, OPCIONES_EN } from './validacion.js';
 import { crearApp } from './app.js';
 import { cargarSemilla } from './semilla.js';
 import { crearIndice } from './indice.js';
@@ -52,11 +53,30 @@ function dominioDe(url) {
   } catch { return ''; }
 }
 
+// ---------- Diccionario de inglés (tablas en_* en la misma base de datos) ----------
+const dbEn = await db.idioma('en');
+const indiceEn = crearIndice(dbEn);
+await indiceEn.recargar();
+indiceEn.iniciarRecargaAutomatica();
+const diccionarioEn = crearDiccionario({
+  db: dbEn,
+  generar: crearGeneradorIA({ apiKey: process.env.ANTHROPIC_API_KEY, modelo: process.env.MODELO_IA, sistema: PROMPT_SISTEMA_EN, idioma: 'en' }),
+  indice: indiceEn,
+  maxDiarias: Number(process.env.MAX_PALABRAS_NUEVAS_DIA_EN || process.env.MAX_PALABRAS_NUEVAS_DIA) || 300,
+  validar: e => validarEntrada(e, OPCIONES_EN)
+});
+
 const app = crearApp({
   db,
   diccionario,
   indice,
   categorias: crearCategorias({ ruta: new URL('../data/palabras-comunes.txt', import.meta.url) }),
+  idiomas: {
+    en: {
+      db: dbEn, diccionario: diccionarioEn, indice: indiceEn,
+      categorias: crearCategorias({ ruta: new URL('../data/palabras-ingles.txt', import.meta.url), idioma: 'en' })
+    }
+  },
   admin: { clave: process.env.ADMIN_CLAVE || '', generar },
   cuentas: {
     googleClienteId: process.env.GOOGLE_CLIENT_ID || '',

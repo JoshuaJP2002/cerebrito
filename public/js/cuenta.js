@@ -9,8 +9,10 @@
 window.CerebritoCuenta = function crearCuenta(ctx) {
   const { $, esc, toast, mascota } = ctx;
   const BASE = '/api/cuentas';
+  const L = window.L || (es => es);
+  const EN = Boolean(window.Idioma?.en);
   // Lo que se guarda por perfil (debe coincidir con CLAVES_PROGRESO del servidor)
-  const CLAVES = ['favoritos', 'recientes', 'nivel', 'idiomas', 'cerebrito:progreso', 'cerebrito:cuentos',
+  const CLAVES = ['favoritos', 'recientes', 'nivel', 'idiomas', 'favoritos-en', 'recientes-en', 'idiomas-en', 'cerebrito:progreso', 'cerebrito:cuentos',
     'cerebrito:cuentos-letra', 'cerebrito:estudio', 'cerebrito:estudio-notas'];
   const K_PERFIL = 'cerebrito:perfil';        // perfil activo en este dispositivo
   const K_SYNC = 'cerebrito:sync';            // lo último que se envió al servidor
@@ -19,7 +21,9 @@ window.CerebritoCuenta = function crearCuenta(ctx) {
   const K_BIENVENIDA = 'cerebrito:bienvenida-vista';
   // Lo que un invitado puede usar: el diccionario (buscar y explorar) y los países
   const LIBRES = ['inicio', 'explorar', 'paises', 'pais', 'cuenta'];
-  const NOMBRES = { juegos: '🎮 Juegos', estudio: '📚 Estudio', cuentos: '📖 Cuentos', favoritos: '💖 Favoritos' };
+  const NOMBRES = EN
+    ? { juegos: '🎮 Games', estudio: '📚 Study', cuentos: '📖 Stories', favoritos: '💖 Favorites' }
+    : { juegos: '🎮 Juegos', estudio: '📚 Estudio', cuentos: '📖 Cuentos', favoritos: '💖 Favoritos' };
 
   const sesion = { listo: false, usuario: null, perfiles: [], perfil: null, config: { google: null, avatares: [], perfiles: { gratis: 1, premium: 3 } } };
   window.CerebritoSesion = { get premium() { return Boolean(sesion.usuario?.premium); }, get usuario() { return sesion.usuario; }, get perfil() { return sesion.perfil; } };
@@ -45,7 +49,8 @@ window.CerebritoCuenta = function crearCuenta(ctx) {
       method: metodo,
       credentials: 'same-origin',
       keepalive,
-      headers: { 'X-Cerebrito': '1', ...(cuerpo ? { 'Content-Type': 'application/json' } : {}) },
+      // X-Idioma: el servidor responde los mensajes (y envía los correos) en el idioma de la página
+      headers: { 'X-Cerebrito': '1', ...(EN ? { 'X-Idioma': 'en' } : {}), ...(cuerpo ? { 'Content-Type': 'application/json' } : {}) },
       body: cuerpo ? JSON.stringify(cuerpo) : undefined
     });
     let body = {};
@@ -56,9 +61,9 @@ window.CerebritoCuenta = function crearCuenta(ctx) {
   const pintarBoton = () => {
     const b = $('#cuenta-btn');
     if (!b) return;
-    if (sesion.perfil) { b.textContent = sesion.perfil.avatar; b.setAttribute('aria-label', `Cuenta: ${sesion.perfil.nombre}`); b.title = sesion.perfil.nombre; }
-    else if (sesion.usuario) { b.textContent = '👤'; b.setAttribute('aria-label', 'Elegir perfil'); b.title = 'Elegir perfil'; }
-    else { b.textContent = '👤'; b.setAttribute('aria-label', 'Entrar o crear cuenta'); b.title = 'Entrar'; }
+    if (sesion.perfil) { b.textContent = sesion.perfil.avatar; b.setAttribute('aria-label', `${L('Cuenta', 'Account')}: ${sesion.perfil.nombre}`); b.title = sesion.perfil.nombre; }
+    else if (sesion.usuario) { b.textContent = '👤'; b.setAttribute('aria-label', L('Elegir perfil', 'Choose a profile')); b.title = L('Elegir perfil', 'Choose a profile'); }
+    else { b.textContent = '👤'; b.setAttribute('aria-label', L('Entrar o crear cuenta', 'Sign in or create an account')); b.title = L('Entrar', 'Sign in'); }
     b.classList.toggle('con-sesion', Boolean(sesion.usuario));
   };
 
@@ -196,7 +201,7 @@ window.CerebritoCuenta = function crearCuenta(ctx) {
   //  PANTALLA #/cuenta
   // =========================================================
   function mostrar(ruta = 'cuenta', param = '') {
-    document.title = 'Mi cuenta · Cerebrito';
+    document.title = L('Mi cuenta · Cerebrito', 'My account · Cerebrito');
     const cont = $('#cuenta');
     // Enlaces del correo: el token se guarda en memoria y se quita de la barra de direcciones
     if ((ruta === 'restablecer' || ruta === 'verificar') && /^[A-Za-z0-9_-]{30,60}$/.test(param)) {
@@ -206,9 +211,9 @@ window.CerebritoCuenta = function crearCuenta(ctx) {
     }
     if (modoEnlace === 'restablecer') { cont.innerHTML = htmlRestablecer(); $('#ct-clave')?.focus(); return; }
     if (modoEnlace === 'verificar') { verificarCorreo(cont); return; }
-    if (!sesion.listo) { cont.innerHTML = '<div class="loading">Cargando<span class="dots"></span></div>'; return; }
+    if (!sesion.listo) { cont.innerHTML = `<div class="loading">${L('Cargando', 'Loading')}<span class="dots"></span></div>`; return; }
     if (location.protocol === 'file:') {
-      cont.innerHTML = `<div class="cu-cuenta-tarjeta">${mascota('confundido', 'Las cuentas funcionan cuando Cerebrito se abre desde el servidor.')}</div>`;
+      cont.innerHTML = `<div class="cu-cuenta-tarjeta">${mascota('confundido', L('Las cuentas funcionan cuando Cerebrito se abre desde el servidor.', 'Accounts work when Cerebrito is opened from the server.'))}</div>`;
       return;
     }
     cont.innerHTML = sesion.usuario ? htmlConSesion() : htmlSinSesion();
@@ -221,7 +226,7 @@ window.CerebritoCuenta = function crearCuenta(ctx) {
         <label for="${id}">${etiqueta}</label>
         <div class="ct-contrasena">
           <input id="${id}" name="contrasena" type="password" autocomplete="${autocompletar}" required minlength="${autocompletar === 'new-password' ? 10 : 1}" maxlength="200">
-          <button type="button" class="ct-ver" data-ct-ver="${id}" aria-label="Mostrar la contraseña" aria-pressed="false">👁️</button>
+          <button type="button" class="ct-ver" data-ct-ver="${id}" aria-label="${L('Mostrar la contraseña', 'Show password')}" aria-pressed="false">👁️</button>
         </div>
         ${ayuda ? `<small>${ayuda}</small>` : ''}
       </div>`;
@@ -230,87 +235,92 @@ window.CerebritoCuenta = function crearCuenta(ctx) {
   function htmlOlvide() {
     return `
       <div class="ct-tarjeta">
-        <div class="ct-cabeza"><h1>¿Olvidaste tu contraseña?</h1>
-          <p>Escribe el correo de tu cuenta y te enviaremos un enlace para crear una nueva.</p></div>
+        <div class="ct-cabeza"><h1>${L('¿Olvidaste tu contraseña?', 'Forgot your password?')}</h1>
+          <p>${L('Escribe el correo de tu cuenta y te enviaremos un enlace para crear una nueva.', 'Enter your account email and we will send you a link to create a new one.')}</p></div>
         <form class="ct-form" id="ct-form-olvide" novalidate>
-          <div class="ct-campo"><label for="ct-email">Correo</label>
+          <div class="ct-campo"><label for="ct-email">${L('Correo', 'Email')}</label>
             <input id="ct-email" name="email" type="email" autocomplete="email" required maxlength="254" inputmode="email"></div>
           <p class="ct-error" id="ct-error" role="alert" hidden></p>
           <p class="ct-exito" id="ct-exito" role="status" hidden></p>
-          <button type="submit" class="btn-primary">Enviar enlace</button>
+          <button type="submit" class="btn-primary">${L('Enviar enlace', 'Send link')}</button>
         </form>
-        <button type="button" class="ct-enlace ct-volver-entrar" data-ct-vista="entrar">← Volver a entrar</button>
+        <button type="button" class="ct-enlace ct-volver-entrar" data-ct-vista="entrar">${L('← Volver a entrar', '← Back to sign in')}</button>
       </div>`;
   }
 
   function htmlRestablecer() {
     return `
       <div class="ct-tarjeta">
-        <div class="ct-cabeza"><h1>Crea tu contraseña nueva</h1>
-          <p>Al guardarla se cerrará la sesión en todos tus otros dispositivos.</p></div>
+        <div class="ct-cabeza"><h1>${L('Crea tu contraseña nueva', 'Create your new password')}</h1>
+          <p>${L('Al guardarla se cerrará la sesión en todos tus otros dispositivos.', 'Saving it will sign you out on all your other devices.')}</p></div>
         <form class="ct-form" id="ct-form-restablecer" novalidate>
-          ${campoContrasena('ct-clave', 'Contraseña nueva', 'new-password', 'Mínimo 10 caracteres. Consejo: usa una frase.')}
+          ${campoContrasena('ct-clave', L('Contraseña nueva', 'New password'), 'new-password', L('Mínimo 10 caracteres. Consejo: usa una frase.', 'At least 10 characters. Tip: use a phrase.'))}
           <p class="ct-error" id="ct-error" role="alert" hidden></p>
-          <button type="submit" class="btn-primary">Guardar y entrar</button>
+          <button type="submit" class="btn-primary">${L('Guardar y entrar', 'Save and sign in')}</button>
         </form>
       </div>`;
   }
 
   async function verificarCorreo(cont) {
-    cont.innerHTML = '<div class="loading">Confirmando tu correo<span class="dots"></span></div>';
+    cont.innerHTML = `<div class="loading">${L('Confirmando tu correo', 'Confirming your email')}<span class="dots"></span></div>`;
     const r = await api('POST', '/verificar', { token: tokenEnlace });
     tokenEnlace = null;
     modoEnlace = null;
     if (sesion.usuario && r.ok) sesion.usuario.verificado = true;
     cont.innerHTML = `
       <div class="ct-tarjeta"><div class="ct-cabeza">
-        <h1>${r.ok ? '✅ ¡Correo confirmado!' : '😕 Enlace vencido'}</h1>
-        <p>${r.ok ? 'Gracias. Tu cuenta quedó más protegida.' : esc(r.body.mensaje || 'El enlace no es válido o ya venció.')}</p>
-      </div><a class="btn-primary ct-boton-enlace" href="#/cuenta">Ir a mi cuenta</a></div>`;
+        <h1>${r.ok ? L('✅ ¡Correo confirmado!', '✅ Email confirmed!') : L('😕 Enlace vencido', '😕 Expired link')}</h1>
+        <p>${r.ok ? L('Gracias. Tu cuenta quedó más protegida.', 'Thank you. Your account is now better protected.') : esc(r.body.mensaje || L('El enlace no es válido o ya venció.', 'The link is not valid or has expired.'))}</p>
+      </div><a class="btn-primary ct-boton-enlace" href="#/cuenta">${L('Ir a mi cuenta', 'Go to my account')}</a></div>`;
   }
 
-  function htmlSinSesion({ enVentana = false, titulo = 'Tu cuenta de Cerebrito', texto = 'Guarda el avance de cada niño en la nube y úsalo en cualquier dispositivo.', estado = 'saludo' } = {}) {
+  function htmlSinSesion({
+    enVentana = false,
+    titulo = L('Tu cuenta de Cerebrito', 'Your Cerebrito account'),
+    texto = L('Guarda el avance de cada niño en la nube y úsalo en cualquier dispositivo.', 'Save each child’s progress in the cloud and use it on any device.'),
+    estado = 'saludo'
+  } = {}) {
     if (vista === 'olvide') return htmlOlvide();
     const crear = vista === 'crear';
     return `
       <div class="ct-tarjeta${enVentana ? ' en-ventana' : ''}">
-        ${enVentana ? '<button type="button" class="ct-cerrar" data-ct-cerrar-ventana aria-label="Cerrar">✕</button>' : ''}
+        ${enVentana ? `<button type="button" class="ct-cerrar" data-ct-cerrar-ventana aria-label="${L('Cerrar', 'Close')}">✕</button>` : ''}
         <div class="ct-cabeza">
           <div class="ct-mascota" aria-hidden="true">${window.Mascota ? window.Mascota.svg(estado, { tamano: 84 }) : '🧠'}</div>
           <h1 id="${enVentana ? 'ct-ventana-titulo' : 'ct-titulo'}">${titulo}</h1>
           <p>${texto}</p>
         </div>
         <div class="ct-pestanas" role="tablist">
-          <button type="button" role="tab" class="${crear ? '' : 'on'}" aria-selected="${!crear}" data-ct-vista="entrar">Entrar</button>
-          <button type="button" role="tab" class="${crear ? 'on' : ''}" aria-selected="${crear}" data-ct-vista="crear">Crear cuenta</button>
+          <button type="button" role="tab" class="${crear ? '' : 'on'}" aria-selected="${!crear}" data-ct-vista="entrar">${L('Entrar', 'Sign in')}</button>
+          <button type="button" role="tab" class="${crear ? 'on' : ''}" aria-selected="${crear}" data-ct-vista="crear">${L('Crear cuenta', 'Create account')}</button>
         </div>
-        ${sesion.config.google ? `<div class="ct-google" id="ct-google"></div><p class="ct-o"><span>o con tu correo</span></p>` : ''}
+        ${sesion.config.google ? `<div class="ct-google" id="ct-google"></div><p class="ct-o"><span>${L('o con tu correo', 'or with your email')}</span></p>` : ''}
         ${crear ? `
           <form class="ct-form" id="ct-form-crear" novalidate>
-            <div class="ct-campo"><label for="ct-nombre">Tu nombre <small>(opcional)</small></label>
+            <div class="ct-campo"><label for="ct-nombre">${L('Tu nombre <small>(opcional)</small>', 'Your name <small>(optional)</small>')}</label>
               <input id="ct-nombre" name="nombre" autocomplete="given-name" maxlength="40"></div>
-            <div class="ct-campo"><label for="ct-email">Correo</label>
+            <div class="ct-campo"><label for="ct-email">${L('Correo', 'Email')}</label>
               <input id="ct-email" name="email" type="email" autocomplete="email" required maxlength="254" inputmode="email"></div>
-            ${campoContrasena('ct-clave', 'Contraseña', 'new-password', 'Mínimo 10 caracteres. Consejo: usa una frase, como «mi perro come mango».')}
-            <label class="ct-check"><input type="checkbox" name="adulto" required> Soy una persona adulta (mamá, papá, tutor o maestro).</label>
-            <p class="ct-nota">🧒 Los niños no necesitan correo: después de crear la cuenta, creas un perfil para cada uno, solo con un nombre y un avatar.</p>
+            ${campoContrasena('ct-clave', L('Contraseña', 'Password'), 'new-password', L('Mínimo 10 caracteres. Consejo: usa una frase, como «mi perro come mango».', 'At least 10 characters. Tip: use a phrase, like “my dog eats mango”.'))}
+            <label class="ct-check"><input type="checkbox" name="adulto" required> ${L('Soy una persona adulta (mamá, papá, tutor o maestro).', 'I am an adult (parent, guardian or teacher).')}</label>
+            <p class="ct-nota">${L('🧒 Los niños no necesitan correo: después de crear la cuenta, creas un perfil para cada uno, solo con un nombre y un avatar.', '🧒 Kids don’t need an email: after creating the account, you create a profile for each one, with just a name and an avatar.')}</p>
             <p class="ct-error" id="ct-error" role="alert" hidden></p>
-            <button type="submit" class="btn-primary">Crear cuenta</button>
+            <button type="submit" class="btn-primary">${L('Crear cuenta', 'Create account')}</button>
           </form>` : `
           <form class="ct-form" id="ct-form-entrar" novalidate>
-            <div class="ct-campo"><label for="ct-email">Correo</label>
+            <div class="ct-campo"><label for="ct-email">${L('Correo', 'Email')}</label>
               <input id="ct-email" name="email" type="email" autocomplete="username" required maxlength="254" inputmode="email"></div>
-            ${campoContrasena('ct-clave', 'Contraseña', 'current-password')}
-            ${sesion.config.correo ? '<button type="button" class="ct-enlace ct-olvide" data-ct-vista="olvide">¿Olvidaste tu contraseña?</button>' : ''}
+            ${campoContrasena('ct-clave', L('Contraseña', 'Password'), 'current-password')}
+            ${sesion.config.correo ? `<button type="button" class="ct-enlace ct-olvide" data-ct-vista="olvide">${L('¿Olvidaste tu contraseña?', 'Forgot your password?')}</button>` : ''}
             <p class="ct-error" id="ct-error" role="alert" hidden></p>
-            <button type="submit" class="btn-primary">Entrar</button>
+            <button type="submit" class="btn-primary">${L('Entrar', 'Sign in')}</button>
           </form>`}
         <div class="ct-invitado">
-          ${enVentana ? '<button type="button" class="ct-enlace" data-ct-invitado>Continuar como invitado →</button>' : '<a href="#/">Continuar como invitado →</a>'}
-          <small>Como invitado puedes usar el diccionario y los países. Tu avance se guarda solo en este dispositivo.</small>
+          ${enVentana ? `<button type="button" class="ct-enlace" data-ct-invitado>${L('Continuar como invitado →', 'Continue as a guest →')}</button>` : `<a href="#/">${L('Continuar como invitado →', 'Continue as a guest →')}</a>`}
+          <small>${L('Como invitado puedes usar el diccionario y los países. Tu avance se guarda solo en este dispositivo.', 'As a guest you can use the dictionary and the countries. Your progress is saved only on this device.')}</small>
         </div>
       </div>
-      <p class="ct-privacidad">🔒 Tu contraseña se guarda cifrada y nunca la vemos. No pedimos datos de los niños.</p>`;
+      <p class="ct-privacidad">${L('🔒 Tu contraseña se guarda cifrada y nunca la vemos. No pedimos datos de los niños.', '🔒 Your password is stored encrypted and we never see it. We don’t ask for any data about children.')}</p>`;
   }
 
   function htmlPerfiles() {
@@ -323,28 +333,29 @@ window.CerebritoCuenta = function crearCuenta(ctx) {
             <button type="button" class="ct-perfil-boton" data-ct-usar="${p.id}" ${editando ? 'disabled' : ''}>
               <span class="ct-avatar" aria-hidden="true">${esc(p.avatar)}</span>
               <span class="ct-perfil-nombre">${esc(p.nombre)}</span>
-              ${sesion.perfil?.id === p.id ? '<span class="ct-perfil-actual">En uso</span>' : ''}
+              ${sesion.perfil?.id === p.id ? `<span class="ct-perfil-actual">${L('En uso', 'In use')}</span>` : ''}
             </button>
             ${editando ? `<div class="ct-perfil-acciones">
-              <button type="button" class="ct-mini" data-ct-editar="${p.id}">✏️ Editar</button>
-              <button type="button" class="ct-mini peligro" data-ct-borrar-perfil="${p.id}">🗑️ Borrar</button></div>` : ''}
+              <button type="button" class="ct-mini" data-ct-editar="${p.id}">${L('✏️ Editar', '✏️ Edit')}</button>
+              <button type="button" class="ct-mini peligro" data-ct-borrar-perfil="${p.id}">${L('🗑️ Borrar', '🗑️ Delete')}</button></div>` : ''}
           </div>`).join('')}
         ${sesion.perfiles.length < max && !creandoPerfil ? `
           <button type="button" class="ct-perfil-nuevo" data-ct-nuevo-perfil>
-            <span class="ct-avatar" aria-hidden="true">➕</span><span class="ct-perfil-nombre">Agregar perfil</span>
+            <span class="ct-avatar" aria-hidden="true">➕</span><span class="ct-perfil-nombre">${L('Agregar perfil', 'Add profile')}</span>
           </button>` : ''}
         ${sesion.perfiles.length >= max && !premium && !creandoPerfil ? `
           <div class="ct-perfil-nuevo ct-perfil-premium" role="note">
             <span class="ct-avatar" aria-hidden="true">🔒</span>
-            <span class="ct-perfil-nombre">Más perfiles</span>
+            <span class="ct-perfil-nombre">${L('Más perfiles', 'More profiles')}</span>
             <span class="jg-etiqueta premium">⭐ Premium</span>
           </div>` : ''}
       </div>
       <p class="ct-limite">${premium
-        ? `⭐ Tu cuenta Premium puede tener hasta ${max} perfiles (${sesion.perfiles.length} de ${max}).`
-        : `La cuenta gratis tiene ${max} perfil. Con <strong>Cerebrito Premium</strong> puedes tener hasta ${sesion.config.perfiles?.premium || 3}, uno para cada niño.`}</p>
+        ? L(`⭐ Tu cuenta Premium puede tener hasta ${max} perfiles (${sesion.perfiles.length} de ${max}).`, `⭐ Your Premium account can have up to ${max} profiles (${sesion.perfiles.length} of ${max}).`)
+        : L(`La cuenta gratis tiene ${max} perfil. Con <strong>Cerebrito Premium</strong> puedes tener hasta ${sesion.config.perfiles?.premium || 3}, uno para cada niño.`,
+          `The free account has ${max} profile. With <strong>Cerebrito Premium</strong> you can have up to ${sesion.config.perfiles?.premium || 3}, one for each child.`)}</p>
       ${creandoPerfil ? htmlFormPerfil() : ''}
-      ${sesion.perfiles.length ? `<button type="button" class="ct-enlace" data-ct-editando>${editando ? '✔️ Listo' : '✏️ Editar perfiles'}</button>` : ''}`;
+      ${sesion.perfiles.length ? `<button type="button" class="ct-enlace" data-ct-editando>${editando ? L('✔️ Listo', '✔️ Done') : L('✏️ Editar perfiles', '✏️ Edit profiles')}</button>` : ''}`;
   }
 
   function htmlFormPerfil(p = null) {
@@ -352,17 +363,17 @@ window.CerebritoCuenta = function crearCuenta(ctx) {
     const ofrecerAvance = !p && !sesion.perfiles.length && hayAvanceLocal();
     return `
       <form class="ct-form ct-form-perfil" id="ct-form-perfil" data-id="${p?.id ?? ''}" novalidate>
-        <h3>${p ? 'Editar perfil' : 'Nuevo perfil'}</h3>
-        <div class="ct-campo"><label for="ct-perfil-nombre">Nombre o apodo</label>
-          <input id="ct-perfil-nombre" name="nombre" maxlength="20" required value="${esc(p?.nombre || '')}" autocomplete="off" placeholder="Sofía">
-          <small>Solo un nombre o apodo. No escribas apellidos ni datos personales.</small></div>
-        <fieldset class="ct-avatares"><legend>Elige un avatar</legend>
+        <h3>${p ? L('Editar perfil', 'Edit profile') : L('Nuevo perfil', 'New profile')}</h3>
+        <div class="ct-campo"><label for="ct-perfil-nombre">${L('Nombre o apodo', 'Name or nickname')}</label>
+          <input id="ct-perfil-nombre" name="nombre" maxlength="20" required value="${esc(p?.nombre || '')}" autocomplete="off" placeholder="${L('Sofía', 'Emma')}">
+          <small>${L('Solo un nombre o apodo. No escribas apellidos ni datos personales.', 'Just a first name or nickname. Don’t write last names or personal details.')}</small></div>
+        <fieldset class="ct-avatares"><legend>${L('Elige un avatar', 'Choose an avatar')}</legend>
           ${sesion.config.avatares.map(a => `<label class="ct-avatar-opcion"><input type="radio" name="avatar" value="${esc(a)}" ${a === avatar ? 'checked' : ''}><span aria-hidden="true">${esc(a)}</span><span class="sr-only">${esc(a)}</span></label>`).join('')}
         </fieldset>
-        ${ofrecerAvance ? '<label class="ct-check"><input type="checkbox" name="llevar" checked> Pasar a este perfil el avance guardado en este dispositivo (XP, cuentos, favoritos…).</label>' : ''}
+        ${ofrecerAvance ? `<label class="ct-check"><input type="checkbox" name="llevar" checked> ${L('Pasar a este perfil el avance guardado en este dispositivo (XP, cuentos, favoritos…).', 'Move the progress saved on this device to this profile (XP, stories, favorites…).')}</label>` : ''}
         <p class="ct-error" id="ct-error-perfil" role="alert" hidden></p>
-        <div class="ct-botones"><button type="submit" class="btn-primary">${p ? 'Guardar' : 'Crear perfil'}</button>
-          <button type="button" class="btn-soft" data-ct-cancelar-perfil>Cancelar</button></div>
+        <div class="ct-botones"><button type="submit" class="btn-primary">${p ? L('Guardar', 'Save') : L('Crear perfil', 'Create profile')}</button>
+          <button type="button" class="btn-soft" data-ct-cancelar-perfil>${L('Cancelar', 'Cancel')}</button></div>
       </form>`;
   }
 
@@ -371,26 +382,26 @@ window.CerebritoCuenta = function crearCuenta(ctx) {
     return `
       <div class="ct-tarjeta ancha">
         <div class="ct-cabeza">
-          <h1>${sesion.perfil ? `Hola, ${esc(sesion.perfil.nombre)} ${esc(sesion.perfil.avatar)}` : '¿Quién va a usar Cerebrito?'}</h1>
-          <p>${sesion.perfil ? 'Toca otro perfil para cambiar. El avance de cada uno se guarda por separado.' : 'Elige tu perfil o crea uno nuevo.'}</p>
+          <h1>${sesion.perfil ? `${L('Hola', 'Hi')}, ${esc(sesion.perfil.nombre)} ${esc(sesion.perfil.avatar)}` : L('¿Quién va a usar Cerebrito?', 'Who is going to use Cerebrito?')}</h1>
+          <p>${sesion.perfil ? L('Toca otro perfil para cambiar. El avance de cada uno se guarda por separado.', 'Tap another profile to switch. Each one’s progress is saved separately.') : L('Elige tu perfil o crea uno nuevo.', 'Choose your profile or create a new one.')}</p>
         </div>
         ${htmlPerfiles()}
       </div>
       <div class="ct-tarjeta ancha ct-ajustes">
-        <h2>⚙️ Cuenta</h2>
+        <h2>${L('⚙️ Cuenta', '⚙️ Account')}</h2>
         ${!u.verificado && sesion.config.correo ? `
-          <div class="ct-aviso-verificar">📬 Confirma tu correo para poder recuperar tu cuenta si olvidas la contraseña.
-            <button type="button" class="ct-mini" data-ct-accion="reenviar">Reenviar el correo</button></div>` : ''}
+          <div class="ct-aviso-verificar">${L('📬 Confirma tu correo para poder recuperar tu cuenta si olvidas la contraseña.', '📬 Confirm your email so you can recover your account if you forget your password.')}
+            <button type="button" class="ct-mini" data-ct-accion="reenviar">${L('Reenviar el correo', 'Resend the email')}</button></div>` : ''}
         <dl class="ct-datos">
-          <div><dt>Correo</dt><dd>${esc(u.email)}</dd></div>
-          <div><dt>Plan</dt><dd>${u.premium ? '⭐ Premium' : 'Gratis'}</dd></div>
-          <div><dt>Entra con</dt><dd>${[u.conGoogle ? 'Google' : '', u.conContrasena ? 'contraseña' : ''].filter(Boolean).join(' y ')}</dd></div>
+          <div><dt>${L('Correo', 'Email')}</dt><dd>${esc(u.email)}</dd></div>
+          <div><dt>${L('Plan', 'Plan')}</dt><dd>${u.premium ? '⭐ Premium' : L('Gratis', 'Free')}</dd></div>
+          <div><dt>${L('Entra con', 'Signs in with')}</dt><dd>${[u.conGoogle ? 'Google' : '', u.conContrasena ? L('contraseña', 'password') : ''].filter(Boolean).join(L(' y ', ' and '))}</dd></div>
         </dl>
         <div class="ct-acciones">
-          <button type="button" class="btn-soft" data-ct-accion="contrasena">🔑 ${u.conContrasena ? 'Cambiar contraseña' : 'Crear una contraseña'}</button>
-          <button type="button" class="btn-soft" data-ct-accion="salir">🚪 Cerrar sesión</button>
-          <button type="button" class="btn-soft" data-ct-accion="salir-todos">📱 Cerrar sesión en todos los dispositivos</button>
-          <button type="button" class="btn-soft peligro" data-ct-accion="borrar">🗑️ Borrar mi cuenta</button>
+          <button type="button" class="btn-soft" data-ct-accion="contrasena">🔑 ${u.conContrasena ? L('Cambiar contraseña', 'Change password') : L('Crear una contraseña', 'Create a password')}</button>
+          <button type="button" class="btn-soft" data-ct-accion="salir">🚪 ${L('Cerrar sesión', 'Sign out')}</button>
+          <button type="button" class="btn-soft" data-ct-accion="salir-todos">📱 ${L('Cerrar sesión en todos los dispositivos', 'Sign out on all devices')}</button>
+          <button type="button" class="btn-soft peligro" data-ct-accion="borrar">🗑️ ${L('Borrar mi cuenta', 'Delete my account')}</button>
         </div>
         <div id="ct-panel-accion"></div>
       </div>`;
@@ -449,8 +460,9 @@ window.CerebritoCuenta = function crearCuenta(ctx) {
   function pedirSesion(seccion, destino) {
     guardarDestino(destino);
     abrirVentana({
-      titulo: `🔒 Inicia sesión para entrar a ${NOMBRES[seccion] || 'esta sección'}`,
-      texto: 'Debes iniciar sesión para entrar a este apartado. Como invitado puedes usar el diccionario y los países.',
+      titulo: L(`🔒 Inicia sesión para entrar a ${NOMBRES[seccion] || 'esta sección'}`, `🔒 Sign in to open ${NOMBRES[seccion] || 'this section'}`),
+      texto: L('Debes iniciar sesión para entrar a este apartado. Como invitado puedes usar el diccionario y los países.',
+        'You need to sign in to open this section. As a guest you can use the dictionary and the countries.'),
       estado: 'pensando'
     });
   }
@@ -462,8 +474,9 @@ window.CerebritoCuenta = function crearCuenta(ctx) {
     if (vista1 || sesion.usuario || !sesion.servidor) return;
     if (/^#\/(cuenta|restablecer|verificar)/.test(location.hash)) return;
     abrirVentana({
-      titulo: '¡Hola! Soy Cerebrito 👋',
-      texto: 'Inicia sesión para guardar tu avance y usar los juegos, los cuentos y el estudio. O continúa como invitado para usar el diccionario y los países.'
+      titulo: L('¡Hola! Soy Cerebrito 👋', 'Hi! I’m Cerebrito 👋'),
+      texto: L('Inicia sesión para guardar tu avance y usar los juegos, los cuentos y el estudio. O continúa como invitado para usar el diccionario y los países.',
+        'Sign in to save your progress and use the games, stories and study. Or continue as a guest to use the dictionary and the countries.')
     });
   }
 
@@ -485,22 +498,22 @@ window.CerebritoCuenta = function crearCuenta(ctx) {
       if (!window.google?.accounts?.id || !document.body.contains(lugar)) return;
       window.google.accounts.id.initialize({ client_id: sesion.config.google, callback: alEntrarConGoogle, ux_mode: 'popup', context: 'signin' });
       window.google.accounts.id.renderButton(lugar, {
-        theme: 'outline', size: 'large', shape: 'pill', text: 'continue_with', locale: 'es',
+        theme: 'outline', size: 'large', shape: 'pill', text: 'continue_with', locale: EN ? 'en' : 'es',
         width: Math.min(320, lugar.clientWidth || 320)
       });
-    }).catch(() => { lugar.innerHTML = '<p class="ct-nota">No se pudo cargar el botón de Google.</p>'; });
+    }).catch(() => { lugar.innerHTML = `<p class="ct-nota">${L('No se pudo cargar el botón de Google.', 'The Google button could not load.')}</p>`; });
   }
 
   async function alEntrarConGoogle({ credential }) {
     const r = await api('POST', '/google', { credencial: credential });
-    if (!r.ok) return mostrarError('ct-error', r.body.mensaje || 'No se pudo entrar con Google.');
+    if (!r.ok) return mostrarError('ct-error', r.body.mensaje || L('No se pudo entrar con Google.', 'Could not sign in with Google.'));
     await despuesDeEntrar(r.body);
   }
 
   async function despuesDeEntrar(body) {
     sesion.usuario = body.usuario;
     sesion.perfiles = body.perfiles || [];
-    toast(`👋 ¡Bienvenido${body.usuario.nombre ? `, ${body.usuario.nombre}` : ''}!`);
+    toast(L(`👋 ¡Bienvenido${body.usuario.nombre ? `, ${body.usuario.nombre}` : ''}!`, `👋 Welcome${body.usuario.nombre ? `, ${body.usuario.nombre}` : ''}!`));
     if (enVentanaAbierta()) $('#ventana-cuenta').close();
     if (sesion.perfiles.length === 1) return usarPerfil(sesion.perfiles[0]);
     // Hay que elegir o crear un perfil: eso se hace en la pantalla de la cuenta
@@ -522,34 +535,34 @@ window.CerebritoCuenta = function crearCuenta(ctx) {
     boton.disabled = true;
     try {
       if (f.id === 'ct-form-entrar' || f.id === 'ct-form-crear') {
-        if (!d.email || !d.contrasena) return mostrarError('ct-error', 'Escribe tu correo y tu contraseña.');
-        if (f.id === 'ct-form-crear' && !d.adulto) return mostrarError('ct-error', 'La cuenta debe crearla una persona adulta.');
+        if (!d.email || !d.contrasena) return mostrarError('ct-error', L('Escribe tu correo y tu contraseña.', 'Enter your email and password.'));
+        if (f.id === 'ct-form-crear' && !d.adulto) return mostrarError('ct-error', L('La cuenta debe crearla una persona adulta.', 'The account must be created by an adult.'));
         const r = f.id === 'ct-form-entrar'
           ? await api('POST', '/entrar', { email: d.email, contrasena: d.contrasena })
           : await api('POST', '/registro', { email: d.email, contrasena: d.contrasena, nombre: d.nombre, adulto: Boolean(d.adulto) });
-        if (!r.ok) return mostrarError('ct-error', r.body.mensaje || 'No se pudo. Intenta de nuevo.');
+        if (!r.ok) return mostrarError('ct-error', r.body.mensaje || L('No se pudo. Intenta de nuevo.', 'That did not work. Please try again.'));
         await despuesDeEntrar(r.body);
       } else if (f.id === 'ct-form-olvide') {
-        if (!d.email) return mostrarError('ct-error', 'Escribe tu correo.');
+        if (!d.email) return mostrarError('ct-error', L('Escribe tu correo.', 'Enter your email.'));
         const r = await api('POST', '/olvide', { email: d.email });
-        if (!r.ok) return mostrarError('ct-error', r.body.mensaje || 'No se pudo. Intenta de nuevo.');
+        if (!r.ok) return mostrarError('ct-error', r.body.mensaje || L('No se pudo. Intenta de nuevo.', 'That did not work. Please try again.'));
         mostrarError('ct-error', '');
         const ok = $('#ct-exito');
         ok.textContent = `📬 ${r.body.mensaje}`;
         ok.hidden = false;
       } else if (f.id === 'ct-form-restablecer') {
         const r = await api('POST', '/restablecer', { token: tokenEnlace, contrasena: d.contrasena });
-        if (!r.ok) return mostrarError('ct-error', r.body.mensaje || 'No se pudo cambiar la contraseña.');
+        if (!r.ok) return mostrarError('ct-error', r.body.mensaje || L('No se pudo cambiar la contraseña.', 'Could not change the password.'));
         tokenEnlace = null;
         modoEnlace = null;
-        toast('🔑 ¡Contraseña nueva guardada!');
+        toast(L('🔑 ¡Contraseña nueva guardada!', '🔑 New password saved!'));
         await despuesDeEntrar(r.body);
       } else if (f.id === 'ct-form-perfil') {
         const id = f.dataset.id;
         const r = id
           ? await api('PATCH', `/perfiles/${id}`, { nombre: d.nombre, avatar: d.avatar })
           : await api('POST', '/perfiles', { nombre: d.nombre, avatar: d.avatar });
-        if (!r.ok) return mostrarError('ct-error-perfil', r.body.mensaje || 'No se pudo guardar el perfil.');
+        if (!r.ok) return mostrarError('ct-error-perfil', r.body.mensaje || L('No se pudo guardar el perfil.', 'Could not save the profile.'));
         if (id) {
           sesion.perfiles = sesion.perfiles.map(p => (p.id === r.body.perfil.id ? r.body.perfil : p));
           if (sesion.perfil?.id === r.body.perfil.id) { sesion.perfil = r.body.perfil; escribir(K_PERFIL, JSON.stringify(sesion.perfil)); pintarBoton(); }
@@ -558,22 +571,22 @@ window.CerebritoCuenta = function crearCuenta(ctx) {
         } else {
           sesion.perfiles.push(r.body.perfil);
           creandoPerfil = false;
-          toast(`${r.body.perfil.avatar} ¡Perfil de ${r.body.perfil.nombre} creado!`);
+          toast(L(`${r.body.perfil.avatar} ¡Perfil de ${r.body.perfil.nombre} creado!`, `${r.body.perfil.avatar} ${r.body.perfil.nombre}’s profile is ready!`));
           await usarPerfil(r.body.perfil, { llevarAvanceLocal: Boolean(d.llevar) });
         }
       } else if (f.id === 'ct-form-contrasena') {
         const r = await api('POST', '/contrasena', { actual: d.actual, nueva: d.contrasena });
-        if (!r.ok) return mostrarError('ct-error-accion', r.body.mensaje || 'No se pudo cambiar.');
+        if (!r.ok) return mostrarError('ct-error-accion', r.body.mensaje || L('No se pudo cambiar.', 'Could not change it.'));
         sesion.usuario.conContrasena = true;
-        toast('🔑 Contraseña guardada. Se cerró la sesión en los otros dispositivos.');
+        toast(L('🔑 Contraseña guardada. Se cerró la sesión en los otros dispositivos.', '🔑 Password saved. You were signed out on your other devices.'));
         mostrar();
       } else if (f.id === 'ct-form-borrar') {
         const r = await api('DELETE', '/yo', sesion.usuario.conContrasena ? { contrasena: d.contrasena } : { email: d.email });
-        if (!r.ok) return mostrarError('ct-error-accion', r.body.mensaje || 'No se pudo borrar.');
+        if (!r.ok) return mostrarError('ct-error-accion', r.body.mensaje || L('No se pudo borrar.', 'Could not delete it.'));
         escribir(K_PERFIL, null);
         escribir(K_SYNC, null);
         restaurarInvitado();
-        alert('Tu cuenta y todo su avance se borraron.');
+        alert(L('Tu cuenta y todo su avance se borraron.', 'Your account and all its progress were deleted.'));
         location.hash = '#/';
         location.reload();
       }
@@ -594,7 +607,7 @@ window.CerebritoCuenta = function crearCuenta(ctx) {
       const ver = input.type === 'password';
       input.type = ver ? 'text' : 'password';
       b.setAttribute('aria-pressed', String(ver));
-      b.setAttribute('aria-label', ver ? 'Ocultar la contraseña' : 'Mostrar la contraseña');
+      b.setAttribute('aria-label', ver ? L('Ocultar la contraseña', 'Hide password') : L('Mostrar la contraseña', 'Show password'));
       b.textContent = ver ? '🙈' : '👁️';
     } else if (d.ctUsar) {
       const p = sesion.perfiles.find(x => x.id === Number(d.ctUsar));
@@ -608,9 +621,9 @@ window.CerebritoCuenta = function crearCuenta(ctx) {
       $('#ct-perfil-nombre')?.focus();
     } else if (d.ctBorrarPerfil) {
       const p = sesion.perfiles.find(x => x.id === Number(d.ctBorrarPerfil));
-      if (!p || !confirm(`¿Borrar el perfil de ${p.nombre} y todo su avance? No se puede deshacer.`)) return;
+      if (!p || !confirm(L(`¿Borrar el perfil de ${p.nombre} y todo su avance? No se puede deshacer.`, `Delete ${p.nombre}’s profile and all its progress? This cannot be undone.`))) return;
       const r = await api('DELETE', `/perfiles/${p.id}`);
-      if (!r.ok) return toast('No se pudo borrar el perfil.');
+      if (!r.ok) return toast(L('No se pudo borrar el perfil.', 'Could not delete the profile.'));
       sesion.perfiles = sesion.perfiles.filter(x => x.id !== p.id);
       if (sesion.perfil?.id === p.id) {
         sesion.perfil = null;
@@ -623,27 +636,27 @@ window.CerebritoCuenta = function crearCuenta(ctx) {
       mostrar();
     } else if (d.ctAccion === 'reenviar') {
       await api('POST', '/reenviar-verificacion');
-      toast('📬 Te enviamos el correo otra vez. Revisa también la carpeta de spam.');
+      toast(L('📬 Te enviamos el correo otra vez. Revisa también la carpeta de spam.', '📬 We sent the email again. Check your spam folder too.'));
     } else if (d.ctAccion === 'salir') await salir();
-    else if (d.ctAccion === 'salir-todos') { if (confirm('¿Cerrar la sesión en todos los dispositivos, incluido este?')) await salir({ todos: true }); }
+    else if (d.ctAccion === 'salir-todos') { if (confirm(L('¿Cerrar la sesión en todos los dispositivos, incluido este?', 'Sign out on all devices, including this one?'))) await salir({ todos: true }); }
     else if (d.ctAccion === 'contrasena') {
       $('#ct-panel-accion').innerHTML = `
         <form class="ct-form" id="ct-form-contrasena" novalidate>
-          ${sesion.usuario.conContrasena ? campoContrasena('ct-actual', 'Contraseña actual', 'current-password').replace('name="contrasena"', 'name="actual"') : ''}
-          ${campoContrasena('ct-nueva', 'Contraseña nueva', 'new-password', 'Mínimo 10 caracteres. Mejor si es una frase.')}
+          ${sesion.usuario.conContrasena ? campoContrasena('ct-actual', L('Contraseña actual', 'Current password'), 'current-password').replace('name="contrasena"', 'name="actual"') : ''}
+          ${campoContrasena('ct-nueva', L('Contraseña nueva', 'New password'), 'new-password', L('Mínimo 10 caracteres. Mejor si es una frase.', 'At least 10 characters. A phrase is best.'))}
           <p class="ct-error" id="ct-error-accion" role="alert" hidden></p>
-          <button type="submit" class="btn-primary">Guardar contraseña</button>
+          <button type="submit" class="btn-primary">${L('Guardar contraseña', 'Save password')}</button>
         </form>`;
       $('#ct-panel-accion input')?.focus();
     } else if (d.ctAccion === 'borrar') {
       $('#ct-panel-accion').innerHTML = `
         <form class="ct-form ct-peligro" id="ct-form-borrar" novalidate>
-          <p><strong>⚠️ Esto borra tu cuenta, todos los perfiles y todo su avance.</strong> No se puede deshacer.</p>
+          <p><strong>${L('⚠️ Esto borra tu cuenta, todos los perfiles y todo su avance.', '⚠️ This deletes your account, all profiles and all their progress.')}</strong> ${L('No se puede deshacer.', 'It cannot be undone.')}</p>
           ${sesion.usuario.conContrasena
-            ? campoContrasena('ct-borrar-clave', 'Escribe tu contraseña para confirmar', 'current-password')
-            : '<div class="ct-campo"><label for="ct-borrar-email">Escribe tu correo para confirmar</label><input id="ct-borrar-email" name="email" type="email" autocomplete="off" required></div>'}
+            ? campoContrasena('ct-borrar-clave', L('Escribe tu contraseña para confirmar', 'Enter your password to confirm'), 'current-password')
+            : `<div class="ct-campo"><label for="ct-borrar-email">${L('Escribe tu correo para confirmar', 'Enter your email to confirm')}</label><input id="ct-borrar-email" name="email" type="email" autocomplete="off" required></div>`}
           <p class="ct-error" id="ct-error-accion" role="alert" hidden></p>
-          <button type="submit" class="btn-primary peligro">Borrar mi cuenta para siempre</button>
+          <button type="submit" class="btn-primary peligro">${L('Borrar mi cuenta para siempre', 'Delete my account forever')}</button>
         </form>`;
       $('#ct-panel-accion input')?.focus();
     }
