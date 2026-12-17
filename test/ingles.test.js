@@ -179,3 +179,64 @@ describe('mensajes de las cuentas en inglés', () => {
     } finally { server.close(); }
   });
 });
+
+describe('países en inglés', async () => {
+  const { listaPaises, paisPorCodigo } = await import('../server/paises/datos.js');
+  const { extraerSecciones, candidatosDeTitulo } = await import('../server/paises/wikipedia.js');
+
+  test('datos básicos en inglés, sin tocar los de español', () => {
+    const en = paisPorCodigo('DOM', 'en');
+    assert.equal(en.nombre, 'Dominican Republic');
+    assert.equal(en.continente, 'Americas');
+    assert.deepEqual(en.idiomas, ['Spanish']);
+    assert.ok(en.alternativos.includes('República Dominicana'));     // también se encuentra escribiendo en español
+    assert.equal(paisPorCodigo('DOM').nombre, 'República Dominicana');
+    assert.equal(paisPorCodigo('COD', 'en').nombre, 'Democratic Republic of the Congo');
+    assert.equal(listaPaises('en').length, 195);
+    assert.equal(listaPaises('en')[0].nombre, 'Afghanistan');
+  });
+
+  test('Wikipedia en inglés: secciones y títulos en inglés', () => {
+    const s = extraerSecciones('Intro text.\n== History ==\nOld times.\n== Geography ==\nMountains.\n== Cuisine ==\nRice.\n== Economy ==\nMoney.', 'en');
+    assert.match(s.historia, /Old times/);
+    assert.match(s.geografia, /Mountains/);
+    assert.match(s.cultura, /Rice/);
+    assert.ok(!s.cultura.includes('Money'));
+    assert.ok(candidatosDeTitulo(paisPorCodigo('GEO', 'en'), 'en').includes('Georgia (country)'));
+  });
+
+  test('la API usa textos en inglés si existen y, si no, los de español con aviso', async () => {
+    const db = await abrirBaseDeDatos({ url: `file:${path.join(CARPETA_TMP, 'paises.db')}` });
+    const contenido = idioma => ({ capital: idioma === 'en' ? 'Tokyo' : 'Tokio', resumen: { simple: idioma, adulto: idioma }, geografia: { simple: 'g', adulto: 'g', destacados: [] },
+      historia: { simple: 'h', adulto: 'h', lineaTiempo: [] }, cultura: { simple: 'c', adulto: 'c', comidas: [], tradiciones: [] }, curiosidades: [] });
+    const wiki = { titulo: 'Japón', url: 'https://es.wikipedia.org/wiki/Jap%C3%B3n', revision: '1', fecha: '' };
+    await db.guardarContenidoPais('JPN', { contenido: contenido('es'), wiki, modelo: 'm' });
+    await db.guardarContenidoPais('JPN', { contenido: contenido('en'), wiki: { ...wiki, titulo: 'Japan' }, modelo: 'm' }, 'en');
+    await db.guardarContenidoPais('MEX', { contenido: contenido('es'), wiki, modelo: 'm' });
+    const app = crearApp({ db, diccionario: crearDiccionario({ db }), limites: { general: 1000, busquedas: 1000 } });
+    const server = await new Promise(r => { const s = app.listen(0, () => r(s)); });
+    const get = ruta => fetch(`http://127.0.0.1:${server.address().port}/api${ruta}`).then(r => r.json());
+    try {
+      const jpn = await get('/paises/JPN?lang=en');
+      assert.equal(jpn.pais.nombre, 'Japan');
+      assert.equal(jpn.pais.capital, 'Tokyo');
+      assert.equal(jpn.contenido.resumen.simple, 'en');
+      assert.equal(jpn.idiomaContenido, 'en');
+      assert.ok(jpn.pais.vecinos.every(v => !/[áéíóú]/.test(v.nombre)));
+      const mex = await get('/paises/MEX?lang=en');
+      assert.equal(mex.pais.nombre, 'Mexico');
+      assert.equal(mex.contenido.resumen.simple, 'es');            // aún sin inglés: textos en español
+      assert.equal(mex.idiomaContenido, 'es');
+      assert.equal(mex.pais.capital, 'Mexico City');                // la capital sí sale en inglés
+      const es = await get('/paises/JPN');
+      assert.equal(es.pais.nombre, 'Japón');
+      assert.equal(es.contenido.resumen.simple, 'es');
+      const lista = await get('/paises?lang=en');
+      const japon = lista.paises.find(p => p.codigo === 'JPN');
+      assert.equal(japon.capital, 'Tokyo');
+      assert.equal(japon.enIngles, true);
+      assert.equal(lista.paises.find(p => p.codigo === 'MEX').enIngles, false);
+      assert.equal(lista.paises.find(p => p.codigo === 'MEX').listo, true);
+    } finally { server.close(); }
+  });
+});

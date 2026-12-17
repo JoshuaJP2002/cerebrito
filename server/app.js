@@ -211,19 +211,24 @@ export function crearApp({
 
   // ---------- Países ----------
   // El resumen de la base de datos se guarda 60 s en memoria (la lista se pide seguido y cambia poco)
-  let cacheResumen = { hasta: 0, datos: null };
-  async function resumenPaises() {
-    if (Date.now() < cacheResumen.hasta) return cacheResumen.datos;
-    const datos = await db.resumenPaises();
-    cacheResumen = { hasta: Date.now() + 60_000, datos };
+  const cacheResumen = { es: { hasta: 0, datos: null }, en: { hasta: 0, datos: null } };
+  async function resumenPaises(idioma = 'es') {
+    const c = cacheResumen[idioma];
+    if (Date.now() < c.hasta) return c.datos;
+    const datos = idioma === 'en' ? await db.resumenPaisesEn() : await db.resumenPaises();
+    cacheResumen[idioma] = { hasta: Date.now() + 60_000, datos };
     return datos;
   }
 
   const capitalDe = (pais, guardado) => guardado?.capital || pais.capitalOriginal.join(', ');
+  const idiomaPaises = req => (req.query.lang === 'en' ? 'en' : 'es');
 
   api.get('/paises', async (req, res) => {
-    const resumen = await resumenPaises();
-    const paises = listaPaises().map(p => ({
+    const idioma = idiomaPaises(req);
+    const resumen = await resumenPaises(idioma);
+    // En inglés, un país "listo" es uno con textos en español o en inglés (si falta el inglés se muestra el español)
+    const resumenEs = idioma === 'en' ? await resumenPaises('es') : resumen;
+    const paises = listaPaises(idioma).map(p => ({
       codigo: p.codigo,
       codigo2: p.codigo2,
       nombre: p.nombre,
@@ -231,27 +236,33 @@ export function crearApp({
       continente: p.continente,
       capital: capitalDe(p, resumen.get(p.codigo)),
       letra: letraInicial(p.nombre),
-      listo: Boolean(resumen.get(p.codigo)?.tieneContenido)
+      listo: Boolean(resumen.get(p.codigo)?.tieneContenido || resumenEs.get(p.codigo)?.tieneContenido),
+      ...(idioma === 'en' ? { enIngles: Boolean(resumen.get(p.codigo)?.tieneContenido) } : {})
     }));
     res.set('Cache-Control', 'public, max-age=60');
     res.json({ total: paises.length, listos: paises.filter(p => p.listo).length, paises });
   });
 
   api.get('/paises/:codigo', async (req, res) => {
-    const pais = /^[A-Za-z]{3}$/.test(req.params.codigo) ? paisPorCodigo(req.params.codigo) : null;
+    const idioma = idiomaPaises(req);
+    const pais = /^[A-Za-z]{3}$/.test(req.params.codigo) ? paisPorCodigo(req.params.codigo, idioma) : null;
     if (!pais) return res.status(404).json({ error: 'pais-no-encontrado' });
-    const guardado = await db.pais(pais.codigo);
+    const guardado = await db.pais(pais.codigo);                     // población y textos en español
+    const ingles = idioma === 'en' ? await db.paisEn(pais.codigo) : null;
+    // En inglés: textos en inglés si ya existen; si no, los de español (la página avisa con idiomaContenido)
+    const textos = ingles ?? (guardado?.contenido ? { contenido: guardado.contenido, wiki: guardado.wiki } : null);
     res.json({
       pais: {
         ...pais,
-        capital: capitalDe(pais, { capital: guardado?.contenido?.capital }),
+        capital: capitalDe(pais, { capital: ingles?.contenido?.capital ?? (idioma === 'es' ? guardado?.contenido?.capital : '') }),
         poblacion: guardado?.poblacion ?? null,
         poblacionAnio: guardado?.poblacionAnio ?? null,
         mapa: { rectangulo: rectanguloMapa(pais), marcador: pais.coordenadas },
-        vecinos: pais.vecinos.map(paisPorCodigo).filter(Boolean).map(v => ({ codigo: v.codigo, codigo2: v.codigo2, nombre: v.nombre }))
+        vecinos: pais.vecinos.map(c => paisPorCodigo(c, idioma)).filter(Boolean).map(v => ({ codigo: v.codigo, codigo2: v.codigo2, nombre: v.nombre }))
       },
-      contenido: guardado?.contenido ?? null,
-      fuente: guardado?.wiki ?? null
+      contenido: textos?.contenido ?? null,
+      fuente: textos?.wiki ?? null,
+      idiomaContenido: textos ? (ingles ? 'en' : 'es') : null
     });
   });
 

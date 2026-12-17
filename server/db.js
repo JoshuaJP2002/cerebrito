@@ -55,6 +55,19 @@ const ESQUEMA_PAISES = `
     avisos          TEXT,                           -- JSON: elementos quitados por la verificación
     generado        TEXT
   );
+
+  -- Los mismos textos en inglés (de Wikipedia en inglés). La población está en "paises".
+  CREATE TABLE IF NOT EXISTS paises_en (
+    codigo          TEXT PRIMARY KEY,
+    contenido       TEXT,
+    wiki_titulo     TEXT,
+    wiki_url        TEXT,
+    wiki_revision   TEXT,
+    wiki_fecha      TEXT,
+    modelo          TEXT,
+    avisos          TEXT,
+    generado        TEXT
+  );
 `;
 
 const COLUMNAS = ['id', 'palabra', 'emoji', 'tipo', 'silabas', 'apta_ninos', 'simple', 'ejemplo_simple',
@@ -407,9 +420,10 @@ function construir(db) {
       return lote.length;
     },
 
-    async guardarContenidoPais(codigo, { contenido, wiki, modelo, avisos = [] }) {
+    async guardarContenidoPais(codigo, { contenido, wiki, modelo, avisos = [] }, idioma = 'es') {
+      const tabla = idioma === 'en' ? 'paises_en' : 'paises';
       await db.execute({
-        sql: `INSERT INTO paises (codigo, contenido, wiki_titulo, wiki_url, wiki_revision, wiki_fecha, modelo, avisos, generado)
+        sql: `INSERT INTO ${tabla} (codigo, contenido, wiki_titulo, wiki_url, wiki_revision, wiki_fecha, modelo, avisos, generado)
               VALUES (?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
               ON CONFLICT(codigo) DO UPDATE SET contenido = excluded.contenido, wiki_titulo = excluded.wiki_titulo,
                 wiki_url = excluded.wiki_url, wiki_revision = excluded.wiki_revision, wiki_fecha = excluded.wiki_fecha,
@@ -419,8 +433,8 @@ function construir(db) {
     },
 
     /** Map código → título del artículo de Wikipedia usado. */
-    async titulosWikipedia() {
-      const filas = await todos('SELECT codigo, wiki_titulo FROM paises WHERE wiki_titulo IS NOT NULL');
+    async titulosWikipedia(idioma = 'es') {
+      const filas = await todos(`SELECT codigo, wiki_titulo FROM ${idioma === 'en' ? 'paises_en' : 'paises'} WHERE wiki_titulo IS NOT NULL`);
       return new Map(filas.map(f => [f.codigo, f.wiki_titulo]));
     },
 
@@ -435,6 +449,23 @@ function construir(db) {
         wiki: f.wiki_url ? { titulo: f.wiki_titulo, url: f.wiki_url, revision: f.wiki_revision, fecha: f.wiki_fecha } : null,
         generado: f.generado
       };
+    },
+
+    /** Textos en inglés de un país: { contenido, wiki } o null si todavía no tiene. */
+    async paisEn(codigo) {
+      const f = await uno('SELECT * FROM paises_en WHERE codigo = ? AND contenido IS NOT NULL', [codigo]);
+      if (!f) return null;
+      return {
+        contenido: JSON.parse(f.contenido),
+        wiki: f.wiki_url ? { titulo: f.wiki_titulo, url: f.wiki_url, revision: f.wiki_revision, fecha: f.wiki_fecha } : null,
+        generado: f.generado
+      };
+    },
+
+    /** Resumen de los textos en inglés: Map código → { capital, tieneContenido }. */
+    async resumenPaisesEn() {
+      const filas = await todos(`SELECT codigo, json_extract(contenido, '$.capital') AS capital, contenido IS NOT NULL AS tiene FROM paises_en`);
+      return new Map(filas.map(f => [f.codigo, { capital: f.capital || '', tieneContenido: Number(f.tiene) === 1 }]));
     },
 
     /** Resumen de todos los países guardados: Map código → { capital, tieneContenido, poblacion, poblacionAnio }. */

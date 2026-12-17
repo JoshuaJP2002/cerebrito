@@ -1,5 +1,6 @@
 // Datos básicos y verificados de los 195 países (193 miembros de la ONU + 2 observadores).
 // Fuente: paquete "world-countries" (mledoze/countries, licencia ODbL) + nombres en español de Intl (CLDR).
+// Cada país existe en español y en inglés: listaPaises('en') y paisPorCodigo(codigo, 'en').
 // Estos datos NO los genera la IA.
 import { createRequire } from 'node:module';
 import path from 'node:path';
@@ -29,6 +30,26 @@ const NOMBRE_PREFERIDO = {
   VAT: 'Ciudad del Vaticano'
 };
 
+// Nombre en inglés cuando el "común" del paquete no es el más claro
+const NOMBRE_PREFERIDO_EN = {
+  COD: 'Democratic Republic of the Congo',
+  COG: 'Republic of the Congo',
+  PSE: 'Palestine',
+  VAT: 'Vatican City',
+  TLS: 'Timor-Leste',
+  FSM: 'Micronesia',
+  CZE: 'Czechia',
+  MKD: 'North Macedonia'
+};
+
+export const CONTINENTES_EN = {
+  Americas: 'Americas',
+  Europe: 'Europe',
+  Asia: 'Asia',
+  Africa: 'Africa',
+  Oceania: 'Oceania'
+};
+
 export const CONTINENTES = {
   Americas: 'América',
   Europe: 'Europa',
@@ -51,6 +72,8 @@ const SUBREGIONES = {
 const nombreRegion = new Intl.DisplayNames(['es'], { type: 'region' });
 const nombreMoneda = new Intl.DisplayNames(['es'], { type: 'currency' });
 const nombreIdioma = new Intl.DisplayNames(['es'], { type: 'language' });
+const nombreMonedaEn = new Intl.DisplayNames(['en'], { type: 'currency' });
+const nombreIdiomaEn = new Intl.DisplayNames(['en'], { type: 'language' });
 
 const seguro = (fn, respaldo) => { try { return fn() || respaldo; } catch { return respaldo; } };
 
@@ -85,15 +108,35 @@ function construir(p) {
   };
 }
 
-const PAISES = TODOS
-  .filter(p => p.unMember || OBSERVADORES_ONU.includes(p.cca3))
-  .map(construir)
-  .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
+/** La misma ficha con los textos en inglés (los números, códigos y vecinos no cambian). */
+function construirEn(p, es) {
+  const nombre = NOMBRE_PREFERIDO_EN[p.cca3] || p.name.common;
+  return {
+    ...es,
+    nombre,
+    nombreOficial: p.name.official,
+    // El nombre en español también sirve para buscar (ej. alguien que escribe "Japón")
+    alternativos: [...new Set([p.name.common, p.name.official, ...(p.altSpellings || []), es.nombre].filter(n => n && n !== nombre))],
+    continente: CONTINENTES_EN[p.region] || p.region,
+    subregion: p.subregion,
+    idiomas: Object.entries(p.languages || {}).map(([cod, en]) => seguro(() => nombreIdiomaEn.of(cod), en)),
+    monedas: Object.entries(p.currencies || {}).map(([cod, m]) => ({
+      codigo: cod,
+      nombre: seguro(() => nombreMonedaEn.of(cod), m.name),
+      simbolo: m.symbol || ''
+    }))
+  };
+}
 
+const ELEGIDOS = TODOS.filter(p => p.unMember || OBSERVADORES_ONU.includes(p.cca3));
+const PAISES = ELEGIDOS.map(construir).sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
 const POR_CODIGO = new Map(PAISES.map(p => [p.codigo, p]));
+const PAISES_EN = ELEGIDOS.map(p => construirEn(p, POR_CODIGO.get(p.cca3))).sort((a, b) => a.nombre.localeCompare(b.nombre, 'en'));
+const POR_CODIGO_EN = new Map(PAISES_EN.map(p => [p.codigo, p]));
 
-export const listaPaises = () => PAISES;
-export const paisPorCodigo = codigo => POR_CODIGO.get(String(codigo).toUpperCase()) || null;
+export const listaPaises = (idioma = 'es') => (idioma === 'en' ? PAISES_EN : PAISES);
+export const paisPorCodigo = (codigo, idioma = 'es') =>
+  (idioma === 'en' ? POR_CODIGO_EN : POR_CODIGO).get(String(codigo).toUpperCase()) || null;
 
 /** Primera letra para el filtro alfabético (sin tildes: "Ámsterdam" → "A"). */
 export const letraInicial = nombre => normalizar(nombre)[0].toUpperCase();

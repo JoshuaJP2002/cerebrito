@@ -44,7 +44,7 @@ jobs:
           MODELO_IA: claude-haiku-5-5
         run: npm run poblar -- --limite "$LIMITE"
 
-            - name: Generar palabras nuevas en inglés
+      - name: Generar palabras nuevas en inglés
         env:
           LIMITE: ${{ github.event.inputs.limite || vars.POBLAR_LIMITE || '100' }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}

@@ -6,11 +6,20 @@
 window.CerebritoPaises = function crearPaises(h) {
   'use strict';
   const { $, $$, esc, norm, levenshtein, tolerancia, toast, getJSON, apiBase, estado } = h;
+  const L = window.L || (es => es);
+  const EN = Boolean(window.Idioma?.en);
+  const LOCALE = EN ? 'en-US' : 'es-DO';
+  const VOZ = EN ? 'en-US' : 'es-ES';
+  const conLang = ruta => (EN ? `${ruta}${ruta.includes('?') ? '&' : '?'}lang=en` : ruta);
 
-  const CONTINENTES = ['Todos', 'América', 'Europa', 'Asia', 'África', 'Oceanía'];
+  // 'Todos' es el valor interno del filtro; en pantalla dice "Todos" o "All"
+  const CONTINENTES = EN ? ['Todos', 'Americas', 'Europe', 'Asia', 'Africa', 'Oceania'] : ['Todos', 'América', 'Europa', 'Asia', 'África', 'Oceanía'];
   // Ideas para explorar (empezando por casa 🇩🇴)
   const IDEAS = ['DOM', 'JPN', 'EGY', 'BRA', 'ITA', 'MEX', 'AUS', 'KEN'];
-  const ICONO_TIPO = { montaña: '⛰️', río: '🏞️', lago: '💧', volcán: '🌋', desierto: '🏜️', isla: '🏝️', costa: '🏖️', selva: '🌴' };
+  const ICONO_TIPO = {
+    montaña: '⛰️', río: '🏞️', lago: '💧', volcán: '🌋', desierto: '🏜️', isla: '🏝️', costa: '🏖️', selva: '🌴',
+    mountain: '⛰️', river: '🏞️', lake: '💧', volcano: '🌋', desert: '🏜️', island: '🏝️', coast: '🏖️', rainforest: '🌴'
+  };
 
   const els = {
     form: $('#paises-form'), input: $('#paises-input'), sugg: $('#paises-sugg'),
@@ -32,13 +41,13 @@ window.CerebritoPaises = function crearPaises(h) {
   const bandera = codigo2 => `${apiBase}/banderas/${codigo2}.svg`;
   const imgBandera = (p, clase = 'flag-sm') =>
     `<img class="${clase}" src="${bandera(p.codigo2)}" alt="" loading="lazy" width="40" height="30">`;
-  const numero = n => Number(n).toLocaleString('es-DO');
+  const numero = n => Number(n).toLocaleString(LOCALE);
 
   // ---------- Carga de la lista ----------
   async function cargarLista() {
     if (st.lista) return st.lista;
     if (!st.cargando) {
-      st.cargando = getJSON('/api/paises').then(r => {
+      st.cargando = getJSON(conLang('/api/paises')).then(r => {
         if (!r.ok) throw new Error('sin servidor');
         st.lista = r.body.paises;
         return st.lista;
@@ -74,7 +83,7 @@ window.CerebritoPaises = function crearPaises(h) {
     const hayClaras = resultados.some(r => r.puntos <= 3);
     return resultados
       .filter(r => !hayClaras || r.puntos <= 3)
-      .sort((a, b) => a.puntos - b.puntos || a.p.nombre.localeCompare(b.p.nombre, 'es'))
+      .sort((a, b) => a.puntos - b.puntos || a.p.nombre.localeCompare(b.p.nombre, LOCALE))
       .slice(0, max);
   }
 
@@ -93,7 +102,7 @@ window.CerebritoPaises = function crearPaises(h) {
     els.sugg.innerHTML = res.map((r, i) => `
       <li role="option" id="psug-${i}" data-pais="${r.p.codigo}" aria-selected="false">
         ${imgBandera(r.p)} ${esc(r.p.nombre)}
-        <small>${r.porCapital ? `capital: ${esc(r.p.capital)}` : esc(r.p.continente)}</small>
+        <small>${r.porCapital ? `${L('capital', 'capital')}: ${esc(r.p.capital)}` : esc(r.p.continente)}</small>
       </li>`).join('');
     els.sugg.hidden = false;
     els.input.setAttribute('aria-expanded', 'true');
@@ -112,22 +121,25 @@ window.CerebritoPaises = function crearPaises(h) {
   // ---------- Vista: lista ----------
   function renderFiltros() {
     els.continentes.innerHTML = CONTINENTES.map(c =>
-      `<button type="button" class="chip ${st.continente === c ? 'on' : ''}" data-continente="${c}" aria-pressed="${st.continente === c}">${c === 'Todos' ? '🌐 Todos' : esc(c)}</button>`
+      `<button type="button" class="chip ${st.continente === c ? 'on' : ''}" data-continente="${c}" aria-pressed="${st.continente === c}">${c === 'Todos' ? L('🌐 Todos', '🌐 All') : esc(c)}</button>`
     ).join('');
 
     const delContinente = st.lista.filter(p => st.continente === 'Todos' || p.continente === st.continente);
-    const letras = [...new Set(delContinente.map(p => p.letra))].sort((a, b) => a.localeCompare(b, 'es'));
+    const letras = [...new Set(delContinente.map(p => p.letra))].sort((a, b) => a.localeCompare(b, LOCALE));
     if (st.letra !== 'Todas' && !letras.includes(st.letra)) st.letra = 'Todas';
     els.letras.innerHTML = ['Todas', ...letras].map(l =>
-      `<button type="button" class="letter ${st.letra === l ? 'on' : ''}" data-letra-pais="${l}" aria-pressed="${st.letra === l}">${l}</button>`
+      `<button type="button" class="letter ${st.letra === l ? 'on' : ''}" data-letra-pais="${l}" aria-pressed="${st.letra === l}">${l === 'Todas' ? L('Todas', 'All') : l}</button>`
     ).join('');
   }
 
   function renderGrid() {
     const lista = st.lista.filter(p =>
       (st.continente === 'Todos' || p.continente === st.continente) && (st.letra === 'Todas' || p.letra === st.letra));
-    els.conteo.textContent = `${lista.length} ${lista.length === 1 ? 'país' : 'países'}` +
-      `${st.continente !== 'Todos' ? ` en ${st.continente}` : ''}${st.letra !== 'Todas' ? ` que empiezan con ${st.letra}` : ''}`;
+    els.conteo.textContent = EN
+      ? `${lista.length} ${lista.length === 1 ? 'country' : 'countries'}` +
+        `${st.continente !== 'Todos' ? ` in ${st.continente}` : ''}${st.letra !== 'Todas' ? ` starting with ${st.letra}` : ''}`
+      : `${lista.length} ${lista.length === 1 ? 'país' : 'países'}` +
+        `${st.continente !== 'Todos' ? ` en ${st.continente}` : ''}${st.letra !== 'Todas' ? ` que empiezan con ${st.letra}` : ''}`;
     els.grid.innerHTML = lista.map(p => `
       <button type="button" class="pais-card" data-pais="${p.codigo}">
         ${imgBandera(p, 'flag-card')}
@@ -140,21 +152,21 @@ window.CerebritoPaises = function crearPaises(h) {
   }
 
   function renderIdeas() {
-    els.ideas.innerHTML = '<span class="ideas-label">Ideas:</span>' + IDEAS
+    els.ideas.innerHTML = `<span class="ideas-label">${L('Ideas:', 'Ideas:')}</span>` + IDEAS
       .map(c => st.lista.find(p => p.codigo === c)).filter(Boolean)
       .map(p => `<button type="button" class="pill idea-pais" data-pais="${p.codigo}">${imgBandera(p, 'flag-xs')} ${esc(p.nombre)}</button>`)
       .join('');
   }
 
   async function mostrarLista() {
-    document.title = 'Países · Cerebrito';
+    document.title = L('Países · Cerebrito', 'Countries · Cerebrito');
     const zonaMascota = $('#paises-mascota');
-    if (zonaMascota && !zonaMascota.innerHTML) zonaMascota.innerHTML = mascota('saludo', '¿A qué país viajamos hoy? ✈️ Busca uno o explora la lista.');
-    if (!st.lista) els.grid.innerHTML = `<div class="loading">${mascota('pensando', 'Preparando el mapa del mundo…')}</div>`;
+    if (zonaMascota && !zonaMascota.innerHTML) zonaMascota.innerHTML = mascota('saludo', L('¿A qué país viajamos hoy? ✈️ Busca uno o explora la lista.', 'Which country shall we visit today? ✈️ Search for one or explore the list.'));
+    if (!st.lista) els.grid.innerHTML = `<div class="loading">${mascota('pensando', L('Preparando el mapa del mundo…', 'Getting the world map ready…'))}</div>`;
     try {
       await cargarLista();
     } catch {
-      els.grid.innerHTML = '<div class="empty"><span>🌎</span><p>El apartado de países necesita el servidor de Cerebrito. Ábrelo desde <strong>localhost:3000</strong> o desde la web publicada.</p></div>';
+      els.grid.innerHTML = `<div class="empty"><span>🌎</span><p>${L('El apartado de países necesita el servidor de Cerebrito. Ábrelo desde <strong>localhost:3000</strong> o desde la web publicada.', 'The countries section needs the Cerebrito server. Open it from <strong>localhost:3000</strong> or from the published website.')}</p></div>`;
       return;
     }
     els.total.textContent = st.lista.length;
@@ -164,7 +176,9 @@ window.CerebritoPaises = function crearPaises(h) {
   }
 
   // ---------- Vista: un país ----------
-  const ETIQUETA_NIVEL = { kids: '🧒 Para niños y jóvenes', adults: '🧑 Para adultos' };
+  const ETIQUETA_NIVEL = { kids: L('🧒 Para niños y jóvenes', '🧒 For kids and teens'), adults: L('🧑 Para adultos', '🧑 For adults') };
+  // Voz de los textos: la del idioma en que están escritos (en inglés pueden venir aún en español)
+  let vozTextos = VOZ;
 
   function bloqueNivel(kind, texto, pais, titulo) {
     const copia = `${pais.nombre} — ${titulo}: ${texto}`;
@@ -173,8 +187,8 @@ window.CerebritoPaises = function crearPaises(h) {
         <h4>${ETIQUETA_NIVEL[kind]}</h4>
         <p>${esc(texto)}</p>
         <div class="def-actions">
-          <button class="mini-btn" data-speak="${esc(texto)}" data-lang="es-ES">🔊 Escuchar</button>
-          <button class="mini-btn" data-copy="${esc(copia)}" aria-label="Copiar ${esc(titulo)}">📋 Copiar</button>
+          <button class="mini-btn" data-speak="${esc(texto)}" data-lang="${vozTextos}">${L('🔊 Escuchar', '🔊 Listen')}</button>
+          <button class="mini-btn" data-copy="${esc(copia)}" aria-label="${L('Copiar', 'Copy')} ${esc(titulo)}">${L('📋 Copiar', '📋 Copy')}</button>
         </div>
       </div>`;
   }
@@ -196,22 +210,22 @@ window.CerebritoPaises = function crearPaises(h) {
 
   function datosRapidos(p) {
     const tarjetas = [
-      ['🏛️', 'Capital', esc(p.capital || '—')],
-      ['👥', 'Población', p.poblacion ? `${numero(p.poblacion)}<small>Banco Mundial, ${esc(p.poblacionAnio)}</small>` : 'Sin dato oficial'],
-      ['📐', 'Superficie', `${numero(Math.round(p.superficie))} km²`],
-      ['🗣️', p.idiomas.length > 1 ? 'Idiomas oficiales' : 'Idioma oficial', esc(p.idiomas.join(', ') || '—')],
-      ['💰', 'Moneda', esc(p.monedas.map(m => `${m.nombre} (${m.codigo})`).join(', ') || '—')],
-      ['🌊', 'Salida al mar', p.sinLitoral ? 'No (sin litoral)' : 'Sí'],
-      ['🌐', 'Dominio de internet', esc(p.dominio || '—')],
-      ['🗺️', 'Región', esc(`${p.continente} · ${p.subregion}`)]
+      ['🏛️', L('Capital', 'Capital'), esc(p.capital || '—')],
+      ['👥', L('Población', 'Population'), p.poblacion ? `${numero(p.poblacion)}<small>${L('Banco Mundial', 'World Bank')}, ${esc(p.poblacionAnio)}</small>` : L('Sin dato oficial', 'No official data')],
+      ['📐', L('Superficie', 'Area'), `${numero(Math.round(p.superficie))} km²`],
+      ['🗣️', p.idiomas.length > 1 ? L('Idiomas oficiales', 'Official languages') : L('Idioma oficial', 'Official language'), esc(p.idiomas.join(', ') || '—')],
+      ['💰', L('Moneda', 'Currency'), esc(p.monedas.map(m => `${m.nombre} (${m.codigo})`).join(', ') || '—')],
+      ['🌊', L('Salida al mar', 'Access to the sea'), p.sinLitoral ? L('No (sin litoral)', 'No (landlocked)') : L('Sí', 'Yes')],
+      ['🌐', L('Dominio de internet', 'Internet domain'), esc(p.dominio || '—')],
+      ['🗺️', L('Región', 'Region'), esc(`${p.continente} · ${p.subregion}`)]
     ];
     const vecinos = p.vecinos.length
-      ? `<div class="vecinos"><span class="vecinos-label">🤝 Países vecinos:</span>${p.vecinos.map(v =>
+      ? `<div class="vecinos"><span class="vecinos-label">${L('🤝 Países vecinos:', '🤝 Neighboring countries:')}</span>${p.vecinos.map(v =>
           `<button type="button" class="pill" data-pais="${v.codigo}">${imgBandera(v, 'flag-xs')} ${esc(v.nombre)}</button>`).join('')}</div>`
-      : `<div class="vecinos"><span class="vecinos-label">🤝 Países vecinos:</span> <span class="muted">No comparte frontera terrestre con otros países.</span></div>`;
+      : `<div class="vecinos"><span class="vecinos-label">${L('🤝 Países vecinos:', '🤝 Neighboring countries:')}</span> <span class="muted">${L('No comparte frontera terrestre con otros países.', 'It does not share a land border with other countries.')}</span></div>`;
     return `
       <section class="pais-seccion">
-        <h2>📌 Datos rápidos</h2>
+        <h2>${L('📌 Datos rápidos', '📌 Quick facts')}</h2>
         <div class="datos-grid">
           ${tarjetas.map(([icono, nombre, valor]) => `
             <div class="dato"><span class="dato-icono" aria-hidden="true">${icono}</span>
@@ -228,12 +242,12 @@ window.CerebritoPaises = function crearPaises(h) {
     const grande = `https://www.openstreetmap.org/?mlat=${lat}&mlon=${lon}#map=5/${lat}/${lon}`;
     return `
       <section class="pais-seccion">
-        <h2>🗺️ ¿Dónde está?</h2>
+        <h2>${L('🗺️ ¿Dónde está?', '🗺️ Where is it?')}</h2>
         <div class="mapa-caja">
-          <iframe title="Mapa de ${esc(p.nombre)}" src="${embed}" loading="lazy" referrerpolicy="no-referrer"></iframe>
+          <iframe title="${L('Mapa de', 'Map of')} ${esc(p.nombre)}" src="${embed}" loading="lazy" referrerpolicy="no-referrer"></iframe>
         </div>
-        <p class="mapa-credito">Mapa © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">colaboradores de OpenStreetMap</a> ·
-          <a href="${grande}" target="_blank" rel="noopener">Ver mapa más grande ↗</a></p>
+        <p class="mapa-credito">${L('Mapa ©', 'Map ©')} <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">${L('colaboradores de OpenStreetMap', 'OpenStreetMap contributors')}</a> ·
+          <a href="${grande}" target="_blank" rel="noopener">${L('Ver mapa más grande ↗', 'View larger map ↗')}</a></p>
       </section>`;
   }
 
@@ -243,6 +257,9 @@ window.CerebritoPaises = function crearPaises(h) {
     const p = d.pais;
     const c = d.contenido;
     const nivel = estado().level;
+    // En inglés, si el país todavía no tiene textos en inglés, se muestran los de español con un aviso
+    const textosEnEspanol = EN && d.idiomaContenido === 'es';
+    vozTextos = textosEnEspanol ? 'es-ES' : VOZ;
 
     const lineaTiempo = c ? `
       <ol class="timeline">
@@ -256,79 +273,85 @@ window.CerebritoPaises = function crearPaises(h) {
       </div>` : '';
     const cultura = c && (c.cultura.comidas.length || c.cultura.tradiciones.length) ? `
       <div class="cultura-listas">
-        ${c.cultura.comidas.length ? `<div><h3>🍽️ Comidas típicas</h3><div class="chips-izq">${c.cultura.comidas.map(x => `<span class="pill static">${esc(x)}</span>`).join('')}</div></div>` : ''}
-        ${c.cultura.tradiciones.length ? `<div><h3>🎉 Tradiciones</h3><div class="chips-izq">${c.cultura.tradiciones.map(x => `<span class="pill static">${esc(x)}</span>`).join('')}</div></div>` : ''}
+        ${c.cultura.comidas.length ? `<div><h3>${L('🍽️ Comidas típicas', '🍽️ Typical food')}</h3><div class="chips-izq">${c.cultura.comidas.map(x => `<span class="pill static">${esc(x)}</span>`).join('')}</div></div>` : ''}
+        ${c.cultura.tradiciones.length ? `<div><h3>${L('🎉 Tradiciones', '🎉 Traditions')}</h3><div class="chips-izq">${c.cultura.tradiciones.map(x => `<span class="pill static">${esc(x)}</span>`).join('')}</div></div>` : ''}
       </div>` : '';
 
-    const fecha = d.fuente?.fecha ? new Date(d.fuente.fecha).toLocaleDateString('es-DO', { year: 'numeric', month: 'long', day: 'numeric' }) : '';
+    const fecha = d.fuente?.fecha ? new Date(d.fuente.fecha).toLocaleDateString(LOCALE, { year: 'numeric', month: 'long', day: 'numeric' }) : '';
+    const wikiIdioma = d.idiomaContenido === 'en' ? L('Wikipedia en inglés', 'English Wikipedia') : L('Wikipedia en español', 'Spanish Wikipedia');
 
     els.detalle.innerHTML = `
-      <a href="#/paises" class="volver">← Todos los países</a>
+      <a href="#/paises" class="volver">${L('← Todos los países', '← All countries')}</a>
       <header class="pais-hero">
-        <img class="flag-hero" src="${bandera(p.codigo2)}" alt="Bandera de ${esc(p.nombre)}" width="160" height="120">
+        <img class="flag-hero" src="${bandera(p.codigo2)}" alt="${L('Bandera de', 'Flag of')} ${esc(p.nombre)}" width="160" height="120">
         <div class="pais-hero-texto">
           <p class="pais-region">${esc(p.continente)} · ${esc(p.subregion)}</p>
           <h1>${esc(p.nombre)}</h1>
           ${p.nombreOficial && p.nombreOficial !== p.nombre ? `<p class="pais-oficial">${esc(p.nombreOficial)}</p>` : ''}
         </div>
         <div class="word-actions">
-          <button class="icon-btn" data-speak="${esc(p.nombre)}" data-lang="es-ES" aria-label="Escuchar el nombre">🔊</button>
-          <button class="icon-btn" data-compartir-pais="${p.codigo}" aria-label="Copiar enlace de este país">🔗</button>
+          <button class="icon-btn" data-speak="${esc(p.nombre)}" data-lang="${VOZ}" aria-label="${L('Escuchar el nombre', 'Listen to the name')}">🔊</button>
+          <button class="icon-btn" data-compartir-pais="${p.codigo}" aria-label="${L('Copiar enlace de este país', 'Copy a link to this country')}">🔗</button>
         </div>
       </header>
 
-      <div class="segmented pais-niveles" role="radiogroup" aria-label="Nivel de los textos">
-        <button type="button" role="radio" data-level="kids" class="${nivel === 'kids' ? 'active' : ''}" aria-checked="${nivel === 'kids'}">🧒 Niños y jóvenes</button>
-        <button type="button" role="radio" data-level="adults" class="${nivel === 'adults' ? 'active' : ''}" aria-checked="${nivel === 'adults'}">🧑 Adultos</button>
-        <button type="button" role="radio" data-level="both" class="${nivel === 'both' ? 'active' : ''}" aria-checked="${nivel === 'both'}">✨ Ambos</button>
+      <div class="segmented pais-niveles" role="radiogroup" aria-label="${L('Nivel de los textos', 'Reading level')}">
+        <button type="button" role="radio" data-level="kids" class="${nivel === 'kids' ? 'active' : ''}" aria-checked="${nivel === 'kids'}">${L('🧒 Niños y jóvenes', '🧒 Kids and teens')}</button>
+        <button type="button" role="radio" data-level="adults" class="${nivel === 'adults' ? 'active' : ''}" aria-checked="${nivel === 'adults'}">${L('🧑 Adultos', '🧑 Adults')}</button>
+        <button type="button" role="radio" data-level="both" class="${nivel === 'both' ? 'active' : ''}" aria-checked="${nivel === 'both'}">${L('✨ Ambos', '✨ Both')}</button>
       </div>
 
-      ${c ? `<nav class="pais-indice" aria-label="Secciones">
-        <a href="#seccion-resumen" data-ir="seccion-resumen">📖 Resumen</a>
-        <a href="#seccion-geografia" data-ir="seccion-geografia">🏔️ Geografía</a>
-        <a href="#seccion-historia" data-ir="seccion-historia">📜 Historia</a>
-        <a href="#seccion-cultura" data-ir="seccion-cultura">🎭 Cultura</a>
-        <a href="#seccion-curiosidades" data-ir="seccion-curiosidades">💡 Curiosidades</a>
+      ${c ? `<nav class="pais-indice" aria-label="${L('Secciones', 'Sections')}">
+        <a href="#seccion-resumen" data-ir="seccion-resumen">${L('📖 Resumen', '📖 Overview')}</a>
+        <a href="#seccion-geografia" data-ir="seccion-geografia">${L('🏔️ Geografía', '🏔️ Geography')}</a>
+        <a href="#seccion-historia" data-ir="seccion-historia">${L('📜 Historia', '📜 History')}</a>
+        <a href="#seccion-cultura" data-ir="seccion-cultura">${L('🎭 Cultura', '🎭 Culture')}</a>
+        <a href="#seccion-curiosidades" data-ir="seccion-curiosidades">${L('💡 Curiosidades', '💡 Fun facts')}</a>
       </nav>` : ''}
 
+      ${textosEnEspanol ? `<p class="aviso-idioma pais-aviso-idioma"><span aria-hidden="true">🇪🇸</span> The history, geography and culture of ${esc(p.nombre)} are in Spanish for now. The English version is coming soon!</p>` : ''}
+
       <article class="word-card pais-card-principal">
-        ${c ? seccion('resumen', '📖', 'Resumen', c.resumen, p) : ''}
+        ${c ? seccion('resumen', '📖', L('Resumen', 'Overview'), c.resumen, p) : ''}
         ${datosRapidos(p)}
         ${mapa(p)}
         ${c ? `
-          ${seccion('geografia', '🏔️', 'Geografía', c.geografia, p, destacados)}
-          ${seccion('historia', '📜', 'Historia', c.historia, p, `<h3 class="timeline-titulo">🕰️ Línea de tiempo</h3>${lineaTiempo}`)}
-          ${seccion('cultura', '🎭', 'Cultura', c.cultura, p, cultura)}
+          <div${textosEnEspanol ? ' lang="es"' : ''}>
+          ${seccion('geografia', '🏔️', L('Geografía', 'Geography'), c.geografia, p, destacados)}
+          ${seccion('historia', '📜', L('Historia', 'History'), c.historia, p, `<h3 class="timeline-titulo">${L('🕰️ Línea de tiempo', '🕰️ Timeline')}</h3>${lineaTiempo}`)}
+          ${seccion('cultura', '🎭', L('Cultura', 'Culture'), c.cultura, p, cultura)}
           <section class="pais-seccion" id="seccion-curiosidades">
-            <h2>💡 Curiosidades</h2>
+            <h2>${L('💡 Curiosidades', '💡 Fun facts')}</h2>
             <ul class="curiosidades">${c.curiosidades.map(x => `<li>${esc(x)}</li>`).join('')}</ul>
-          </section>` : `
-          <p class="note">📝 Estamos preparando la historia, geografía y cultura de ${esc(p.nombre)}. Mientras tanto, aquí tienes sus datos oficiales.</p>`}
+          </section>
+          </div>` : `
+          <p class="note">${L(`📝 Estamos preparando la historia, geografía y cultura de ${esc(p.nombre)}. Mientras tanto, aquí tienes sus datos oficiales.`,
+            `📝 We are preparing the history, geography and culture of ${esc(p.nombre)}. In the meantime, here are its official facts.`)}</p>`}
       </article>
 
       <footer class="fuentes">
-        <h3>📚 Fuentes</h3>
+        <h3>${L('📚 Fuentes', '📚 Sources')}</h3>
         <ul>
-          ${d.fuente ? `<li>Textos resumidos con IA a partir del artículo <a href="${esc(d.fuente.url)}" target="_blank" rel="noopener">«${esc(d.fuente.titulo)}» de Wikipedia en español ↗</a>${fecha ? ` (versión del ${esc(fecha)})` : ''}, con licencia <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.es" target="_blank" rel="noopener">CC BY-SA 4.0</a>. Cada año y cifra se comprobó contra el artículo, pero la IA puede cometer errores.</li>` : ''}
-          <li>Población: Banco Mundial (indicador SP.POP.TOTL).</li>
-          <li>Capital, idiomas, moneda, superficie y vecinos: <a href="https://github.com/mledoze/countries" target="_blank" rel="noopener">mledoze/countries</a> (licencia ODbL).</li>
-          <li>Banderas: <a href="https://github.com/lipis/flag-icons" target="_blank" rel="noopener">flag-icons</a> (licencia MIT).</li>
+          ${d.fuente ? `<li>${L('Textos resumidos con IA a partir del artículo', 'Texts summarized with AI from the article')} <a href="${esc(d.fuente.url)}" target="_blank" rel="noopener">“${esc(d.fuente.titulo)}” ${L('de', 'on')} ${wikiIdioma} ↗</a>${fecha ? ` (${L('versión del', 'version of')} ${esc(fecha)})` : ''}, ${L('con licencia', 'licensed under')} <a href="https://creativecommons.org/licenses/by-sa/4.0/${EN ? '' : 'deed.es'}" target="_blank" rel="noopener">CC BY-SA 4.0</a>. ${L('Cada año y cifra se comprobó contra el artículo, pero la IA puede cometer errores.', 'Every year and figure was checked against the article, but AI can make mistakes.')}</li>` : ''}
+          <li>${L('Población: Banco Mundial (indicador SP.POP.TOTL).', 'Population: World Bank (indicator SP.POP.TOTL).')}</li>
+          <li>${L('Capital, idiomas, moneda, superficie y vecinos', 'Capital, languages, currency, area and neighbors')}: <a href="https://github.com/mledoze/countries" target="_blank" rel="noopener">mledoze/countries</a> (${L('licencia ODbL', 'ODbL license')}).</li>
+          <li>${L('Banderas', 'Flags')}: <a href="https://github.com/lipis/flag-icons" target="_blank" rel="noopener">flag-icons</a> (${L('licencia MIT', 'MIT license')}).</li>
         </ul>
       </footer>`;
   }
 
   async function mostrarPais(codigo) {
-    document.title = 'Países · Cerebrito';
-    els.detalle.innerHTML = `<div class="loading">${mascota('pensando', 'Abriendo el atlas…')}</div>`;
+    document.title = L('Países · Cerebrito', 'Countries · Cerebrito');
+    els.detalle.innerHTML = `<div class="loading">${mascota('pensando', L('Abriendo el atlas…', 'Opening the atlas…'))}</div>`;
     let r;
     try {
-      r = await getJSON(`/api/paises/${encodeURIComponent(codigo)}`);
+      r = await getJSON(conLang(`/api/paises/${encodeURIComponent(codigo)}`));
     } catch {
-      els.detalle.innerHTML = '<div class="empty"><span>🌎</span><p>El apartado de países necesita el servidor de Cerebrito.</p></div>';
+      els.detalle.innerHTML = `<div class="empty"><span>🌎</span><p>${L('El apartado de países necesita el servidor de Cerebrito.', 'The countries section needs the Cerebrito server.')}</p></div>`;
       return;
     }
     if (!r.ok) {
-      els.detalle.innerHTML = `<div class="empty">${mascota('confundido', 'Hmm… no encontré ese país.')}<a href="#/paises" class="btn-soft">Ver todos los países</a></div>`;
+      els.detalle.innerHTML = `<div class="empty">${mascota('confundido', L('Hmm… no encontré ese país.', 'Hmm… I couldn’t find that country.'))}<a href="#/paises" class="btn-soft">${L('Ver todos los países', 'See all countries')}</a></div>`;
       return;
     }
     st.actual = r.body;
@@ -360,8 +383,8 @@ window.CerebritoPaises = function crearPaises(h) {
   els.form.addEventListener('submit', e => {
     e.preventDefault();
     const res = buscar(els.input.value, 1);
-    if (!els.input.value.trim()) return toast('Escribe el nombre de un país o una capital 🌎');
-    if (!res.length) return toast('No encontramos ese país 🤔 Revisa cómo está escrito.');
+    if (!els.input.value.trim()) return toast(L('Escribe el nombre de un país o una capital 🌎', 'Type the name of a country or a capital 🌎'));
+    if (!res.length) return toast(L('No encontramos ese país 🤔 Revisa cómo está escrito.', 'We couldn’t find that country 🤔 Check the spelling.'));
     ocultarSugerencias();
     irAPais(res[0].p.codigo);
   });
@@ -380,14 +403,14 @@ window.CerebritoPaises = function crearPaises(h) {
     else if (d.ir) { e.preventDefault(); document.getElementById(d.ir)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
     else if (d.compartirPais) {
       const url = `${location.origin}${location.pathname}#/pais/${d.compartirPais}`;
-      h.copiarTexto(url).then(ok => toast(ok ? 'Enlace copiado 🔗' : url));
+      h.copiarTexto(url).then(ok => toast(ok ? L('Enlace copiado 🔗', 'Link copied 🔗') : url));
     }
   });
 
   // Ficha corta de un país para mostrar en una ventana (por ejemplo, desde los juegos)
   async function fichaCorta(codigo) {
     let r;
-    try { r = await getJSON(`/api/paises/${encodeURIComponent(codigo)}`); } catch { return null; }
+    try { r = await getJSON(conLang(`/api/paises/${encodeURIComponent(codigo)}`)); } catch { return null; }
     if (!r.ok || !r.body?.pais) return null;
     const p = r.body.pais;
     const c = r.body.contenido;
@@ -395,10 +418,10 @@ window.CerebritoPaises = function crearPaises(h) {
     const resumen = oraciones(c?.resumen?.simple, 2);
     const curiosidad = c?.curiosidades?.[0];
     const datos = [
-      ['🏛️', 'Capital', esc(p.capital || '—')],
-      ['👥', 'Población', p.poblacion ? numero(p.poblacion) : 'Sin dato oficial'],
-      ['🗣️', p.idiomas.length > 1 ? 'Idiomas' : 'Idioma', esc(p.idiomas.slice(0, 2).join(', ') || '—')],
-      ['💰', 'Moneda', esc(p.monedas[0]?.nombre || '—')]
+      ['🏛️', L('Capital', 'Capital'), esc(p.capital || '—')],
+      ['👥', L('Población', 'Population'), p.poblacion ? numero(p.poblacion) : L('Sin dato oficial', 'No official data')],
+      ['🗣️', p.idiomas.length > 1 ? L('Idiomas', 'Languages') : L('Idioma', 'Language'), esc(p.idiomas.slice(0, 2).join(', ') || '—')],
+      ['💰', L('Moneda', 'Currency'), esc(p.monedas[0]?.nombre || '—')]
     ];
     return `
       <article class="word-card pais-corto">
@@ -414,16 +437,16 @@ window.CerebritoPaises = function crearPaises(h) {
             <div class="dato"><span class="dato-icono" aria-hidden="true">${icono}</span>
               <span class="dato-nombre">${nombre}</span><span class="dato-valor">${valor}</span></div>`).join('')}
         </div>
-        ${resumen ? `<div class="def def-kids"><h3>📖 En pocas palabras</h3><p>${esc(resumen)}</p></div>` : ''}
+        ${resumen ? `<div class="def def-kids"><h3>${L('📖 En pocas palabras', '📖 In a few words')}</h3><p>${esc(resumen)}</p></div>` : ''}
         ${curiosidad ? `<ul class="curiosidades"><li>${esc(curiosidad)}</li></ul>` : ''}
         <div class="pais-corto-mas">
-          <p>¿Quieres conocer más sobre <strong>${esc(p.nombre)}</strong>? Historia, geografía, cultura y su mapa.</p>
-          <button type="button" class="btn-soft" data-salir-pais>🌎 Ver todo sobre ${esc(p.nombre)} →</button>
+          <p>${L(`¿Quieres conocer más sobre <strong>${esc(p.nombre)}</strong>? Historia, geografía, cultura y su mapa.`, `Want to know more about <strong>${esc(p.nombre)}</strong>? History, geography, culture and its map.`)}</p>
+          <button type="button" class="btn-soft" data-salir-pais>${L(`🌎 Ver todo sobre ${esc(p.nombre)} →`, `🌎 See everything about ${esc(p.nombre)} →`)}</button>
           <div class="aviso-salir" role="alert" hidden>
-            <p>⚠️ <strong>Si sales ahora, saldrás del juego</strong> y perderás esta partida.</p>
+            <p>${L('⚠️ <strong>Si sales ahora, saldrás del juego</strong> y perderás esta partida.', '⚠️ <strong>If you leave now, you will exit the game</strong> and lose this round.')}</p>
             <div class="aviso-salir-botones">
-              <button type="button" class="btn-primary" data-ir-pais="${esc(p.codigo)}">Sí, ir al país</button>
-              <button type="button" class="btn-soft" data-cancelar-salir>Seguir jugando</button>
+              <button type="button" class="btn-primary" data-ir-pais="${esc(p.codigo)}">${L('Sí, ir al país', 'Yes, go to the country')}</button>
+              <button type="button" class="btn-soft" data-cancelar-salir>${L('Seguir jugando', 'Keep playing')}</button>
             </div>
           </div>
         </div>

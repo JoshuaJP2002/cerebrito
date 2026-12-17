@@ -132,26 +132,26 @@
     <section id="view-paises" class="view" hidden>
       <div class="hero">
         <div id="paises-mascota"></div>
-        <h1>🌎 Países del mundo</h1>
-        <p class="hero-sub">Historia, geografía y cultura de <span id="paises-total">195</span> países, explicadas para cada edad.</p>
+        <h1 data-en="🌎 Countries of the world">🌎 Países del mundo</h1>
+        <p class="hero-sub"><span data-en="History, geography and culture of">Historia, geografía y cultura de</span> <span id="paises-total">195</span> <span data-en="countries, explained for every age.">países, explicadas para cada edad.</span></p>
 
         <form id="paises-form" class="search" role="search" autocomplete="off">
-          <label for="paises-input" class="sr-only">Buscar un país o una capital</label>
-          <input id="paises-input" type="search" placeholder="Busca un país o una capital… ej. Japón, Tokio" maxlength="60"
+          <label for="paises-input" class="sr-only" data-en="Search for a country or a capital">Buscar un país o una capital</label>
+          <input id="paises-input" type="search" placeholder="Busca un país o una capital… ej. Japón, Tokio" data-en-placeholder="Search for a country or a capital… e.g. Japan, Tokyo" maxlength="60"
                  role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="paises-sugg">
-          <button type="submit" class="btn-primary">Buscar</button>
+          <button type="submit" class="btn-primary" data-en="Search">Buscar</button>
           <ul id="paises-sugg" class="suggestions" role="listbox" hidden></ul>
         </form>
 
         <div class="paises-ideas">
-          <button type="button" id="pais-azar" class="btn-soft">🎲 País al azar</button>
-          <div id="paises-ideas" class="ideas-row" aria-label="Ideas para explorar"></div>
+          <button type="button" id="pais-azar" class="btn-soft" data-en="🎲 Random country">🎲 País al azar</button>
+          <div id="paises-ideas" class="ideas-row" aria-label="Ideas para explorar" data-en-aria-label="Ideas to explore"></div>
         </div>
       </div>
 
       <div class="paises-filtros">
-        <div id="paises-continentes" class="chips" role="group" aria-label="Filtrar por continente"></div>
-        <div id="paises-letras" class="alphabet" role="group" aria-label="Filtrar por letra inicial"></div>
+        <div id="paises-continentes" class="chips" role="group" aria-label="Filtrar por continente" data-en-aria-label="Filter by continent"></div>
+        <div id="paises-letras" class="alphabet" role="group" aria-label="Filtrar por letra inicial" data-en-aria-label="Filter by first letter"></div>
       </div>
       <p id="paises-conteo" class="paises-conteo" aria-live="polite"></p>
       <div id="paises-grid" class="grid paises-grid"></div>
