@@ -81,7 +81,7 @@ export function leerCategorias(texto, idioma = 'es') {
     const linea = bruta.trim();
     if (!linea) continue;
     if (linea.startsWith('#')) {
-      if (/lote 3/i.test(linea)) break;                     // a partir de aquí no hay temas
+      if (/lote 3|batch 3/i.test(linea)) break;             // a partir de aquí no hay temas
       const titulo = linea.match(/^#\s*-{3,}\s*(.+?)\s*(?:\(\d+\))?\s*-*\s*$/);
       if (titulo) actual = categoriaDeTitulo(titulo[1], idioma);
       continue;
