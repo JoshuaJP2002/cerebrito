@@ -4,12 +4,15 @@
    - vocab:     [español, inglés, emoji]  → preguntas de elegir la traducción y de escuchar
    - completar: [frase con ___, opciones, correcta, traducción]
    - ordenar:   [frase en inglés, traducción]  → tocar las palabras en orden
+   - tituloEn:  nombre de la sección para la página en inglés, donde el curso
+                funciona al revés (curso de español para quien habla inglés)
    Para agregar o corregir frases, copia el formato de abajo.
    ========================================================= */
 window.CURSO_INGLES = [
   // ---------------- Etapa 1 · Primeras palabras ----------------
   {
     titulo: 'Saludos y cortesía',
+    tituloEn: 'Greetings and manners',
     vocab: [
       ['hola', 'hello', '👋'], ['adiós', 'goodbye', '👋'], ['buenos días', 'good morning', '🌅'],
       ['buenas tardes', 'good afternoon', '☀️'], ['buenas noches', 'good night', '🌙'], ['por favor', 'please', '🙏'],
@@ -24,6 +27,7 @@ window.CURSO_INGLES = [
   },
   {
     titulo: 'Colores y números',
+    tituloEn: 'Colors and numbers',
     vocab: [
       ['rojo', 'red', '🔴'], ['azul', 'blue', '🔵'], ['amarillo', 'yellow', '🟡'], ['verde', 'green', '🟢'],
       ['morado', 'purple', '🟣'], ['negro', 'black', '⚫'], ['blanco', 'white', '⚪'], ['marrón', 'brown', '🟤'],
@@ -38,6 +42,7 @@ window.CURSO_INGLES = [
   },
   {
     titulo: 'Animales y familia',
+    tituloEn: 'Animals and family',
     vocab: [
       ['perro', 'dog', '🐶'], ['gato', 'cat', '🐱'], ['pájaro', 'bird', '🐦'], ['pez', 'fish', '🐟'],
       ['caballo', 'horse', '🐴'], ['vaca', 'cow', '🐮'], ['cerdo', 'pig', '🐷'], ['pato', 'duck', '🦆'],
@@ -52,6 +57,7 @@ window.CURSO_INGLES = [
   },
   {
     titulo: 'Casa y escuela',
+    tituloEn: 'Home and school',
     vocab: [
       ['casa', 'house', '🏠'], ['puerta', 'door', '🚪'], ['ventana', 'window', '🪟'], ['cama', 'bed', '🛏️'],
       ['mesa', 'table', '🍽️'], ['silla', 'chair', '🪑'], ['cocina', 'kitchen', '🍳'], ['libro', 'book', '📖'],
@@ -65,6 +71,7 @@ window.CURSO_INGLES = [
   },
   {
     titulo: 'Comida y frutas',
+    tituloEn: 'Food and fruit',
     vocab: [
       ['manzana', 'apple', '🍎'], ['plátano', 'banana', '🍌'], ['uva', 'grape', '🍇'], ['fresa', 'strawberry', '🍓'],
       ['pan', 'bread', '🍞'], ['leche', 'milk', '🥛'], ['agua', 'water', '💧'], ['huevo', 'egg', '🥚'],
@@ -80,6 +87,7 @@ window.CURSO_INGLES = [
   // ---------------- Etapa 2 · El verbo "to be" ----------------
   {
     titulo: 'Yo soy, tú eres (to be)',
+    tituloEn: 'I am, you are (ser and estar)',
     vocab: [
       ['yo soy', 'I am', '🙋'], ['tú eres', 'you are', '👉'], ['él es', 'he is', '👦'], ['ella es', 'she is', '👧'],
       ['eso es', 'it is', '📦'], ['nosotros somos', 'we are', '👫'], ['ellos son', 'they are', '👨‍👩‍👧‍👦'],
@@ -102,6 +110,7 @@ window.CURSO_INGLES = [
   },
   {
     titulo: 'Cómo soy y cómo estoy',
+    tituloEn: 'What I’m like and how I feel',
     vocab: [
       ['feliz', 'happy', '😊'], ['triste', 'sad', '😢'], ['alto', 'tall', '🦒'], ['bajo', 'short', '🐭'],
       ['grande', 'big', '🐘'], ['pequeño', 'small', '🐜'], ['cansado', 'tired', '😴'], ['enojado', 'angry', '😠'],
@@ -124,6 +133,7 @@ window.CURSO_INGLES = [
   },
   {
     titulo: 'Negar y preguntar',
+    tituloEn: 'Saying no and asking questions',
     vocab: [
       ['No estoy triste', 'I am not sad', '🙂'], ['Ella no es alta', 'She is not tall', '🧍‍♀️'], ['¿Estás listo?', 'Are you ready?', '🏁'],
       ['¿Es grande?', 'Is it big?', '📦'], ['¿Él es tu hermano?', 'Is he your brother?', '👦'], ['¿Están cansados?', 'Are they tired?', '😴'],
@@ -145,6 +155,7 @@ window.CURSO_INGLES = [
   },
   {
     titulo: '¿Dónde está?',
+    tituloEn: 'Where is it?',
     vocab: [
       ['en / dentro de', 'in', '📥'], ['sobre', 'on', '⬆️'], ['debajo de', 'under', '⬇️'], ['al lado de', 'next to', '↔️'],
       ['detrás de', 'behind', '🔙'], ['delante de', 'in front of', '🔜'],
@@ -166,6 +177,7 @@ window.CURSO_INGLES = [
   },
   {
     titulo: 'Hay… (there is / there are)',
+    tituloEn: 'There is… (hay)',
     vocab: [
       ['Hay un perro', 'There is a dog', '🐶'], ['Hay dos gatos', 'There are two cats', '🐱'],
       ['Hay una manzana en la mesa', 'There is an apple on the table', '🍎'], ['Hay tres libros', 'There are three books', '📚'],
@@ -188,6 +200,7 @@ window.CURSO_INGLES = [
   // ---------------- Etapa 3 · Acciones ----------------
   {
     titulo: 'Verbos del día a día',
+    tituloEn: 'Everyday verbs',
     vocab: [
       ['comer', 'eat', '🍽️'], ['beber', 'drink', '🥤'], ['jugar', 'play', '⚽'], ['correr', 'run', '🏃'],
       ['leer', 'read', '📖'], ['escribir', 'write', '✍️'], ['dormir', 'sleep', '😴'], ['cantar', 'sing', '🎤'],
@@ -207,6 +220,7 @@ window.CURSO_INGLES = [
   },
   {
     titulo: 'Lo que hago siempre',
+    tituloEn: 'Things I always do',
     vocab: [
       ['Yo juego', 'I play', '⚽'], ['Ella juega', 'She plays', '👧'], ['Él come', 'He eats', '🍽️'], ['Nosotros leemos', 'We read', '📚'],
       ['Mi gato duerme mucho', 'My cat sleeps a lot', '🐱'], ['Ella no come carne', "She doesn't eat meat", '🥗'],
@@ -227,6 +241,7 @@ window.CURSO_INGLES = [
   },
   {
     titulo: 'Lo que estoy haciendo',
+    tituloEn: 'What I’m doing right now',
     vocab: [
       ['Estoy comiendo', 'I am eating', '🍽️'], ['Ella está leyendo', 'She is reading', '📖'], ['Están corriendo', 'They are running', '🏃'],
       ['Estamos jugando', 'We are playing', '🎲'], ['¿Qué estás haciendo?', 'What are you doing?', '🤔'],
@@ -246,6 +261,7 @@ window.CURSO_INGLES = [
   },
   {
     titulo: 'Mi rutina',
+    tituloEn: 'My routine',
     vocab: [
       ['lunes', 'Monday', '📅'], ['martes', 'Tuesday', '📅'], ['miércoles', 'Wednesday', '📅'], ['jueves', 'Thursday', '📅'],
       ['viernes', 'Friday', '📅'], ['sábado', 'Saturday', '🎉'], ['domingo', 'Sunday', '☀️'],
@@ -266,6 +282,7 @@ window.CURSO_INGLES = [
   },
   {
     titulo: 'Puedo y me gusta',
+    tituloEn: 'I can and I like',
     vocab: [
       ['Puedo nadar', 'I can swim', '🏊'], ['Ella puede correr', 'She can run', '🏃‍♀️'], ['No puedo volar', "I can't fly", '🙅'],
       ['¿Puedes ayudarme?', 'Can you help me?', '🙋'], ['Me gusta el helado', 'I like ice cream', '🍦'],
@@ -288,6 +305,7 @@ window.CURSO_INGLES = [
   // ---------------- Etapa 4 · Nivel avanzado ----------------
   {
     titulo: 'Ayer era… (was / were)',
+    tituloEn: 'Yesterday it was… (era / estaba)',
     vocab: [
       ['ayer', 'yesterday', '⏪'], ['Yo estaba cansado', 'I was tired', '😴'], ['Ella estaba feliz', 'She was happy', '😊'],
       ['Estábamos en casa', 'We were at home', '🏠'], ['Ellos estaban en la escuela', 'They were at school', '🏫'],
@@ -308,6 +326,7 @@ window.CURSO_INGLES = [
   },
   {
     titulo: 'Lo que hice (pasado)',
+    tituloEn: 'What I did (past)',
     vocab: [
       ['Jugué fútbol', 'I played soccer', '⚽'], ['Vimos una película', 'We watched a movie', '🎬'], ['Ella fue a la playa', 'She went to the beach', '🏖️'],
       ['Comí pizza', 'I ate pizza', '🍕'], ['Él escribió una carta', 'He wrote a letter', '✉️'], ['Corrimos rápido', 'We ran fast', '🏃'],
@@ -328,6 +347,7 @@ window.CURSO_INGLES = [
   },
   {
     titulo: 'Comparar',
+    tituloEn: 'Comparing',
     vocab: [
       ['más grande', 'bigger', '🐘'], ['más pequeño', 'smaller', '🐜'], ['más alto', 'taller', '🦒'], ['más rápido', 'faster', '🐆'],
       ['mejor', 'better', '👍'], ['peor', 'worse', '👎'], ['el más grande', 'the biggest', '🐋'], ['más bonito', 'more beautiful', '🌹'],
@@ -348,6 +368,7 @@ window.CURSO_INGLES = [
   },
   {
     titulo: 'Lo que haré (futuro)',
+    tituloEn: 'What I will do (future)',
     vocab: [
       ['mañana', 'tomorrow', '📆'], ['Te ayudaré', 'I will help you', '🤝'], ['Lloverá mañana', 'It will rain tomorrow', '🌧️'],
       ['Voy a viajar', 'I am going to travel', '✈️'], ['Ella va a cantar', 'She is going to sing', '🎤'],
@@ -368,6 +389,7 @@ window.CURSO_INGLES = [
   },
   {
     titulo: 'Palabras trampa (falsos amigos)',
+    tituloEn: 'Tricky words (false friends)',
     vocab: [
       ['biblioteca', 'library', '📚'], ['librería', 'bookstore', '🏪'], ['avergonzado', 'embarrassed', '😳'], ['en realidad', 'actually', '💡'],
       ['actual', 'current', '🕒'], ['alfombra', 'carpet', '🟥'], ['carpeta', 'folder', '📁'], ['éxito', 'success', '🏆'],

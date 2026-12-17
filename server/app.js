@@ -206,7 +206,7 @@ export function crearApp({
     const min = entero(req.query.min, 3, 2, 20);
     const max = Math.max(min, entero(req.query.max, 12, 2, 30));
     res.set('Cache-Control', 'no-store');
-    res.json({ palabras: await db.paraJuegos({ n, min, max }) });
+    res.json({ palabras: await dic(req).db.paraJuegos({ n, min, max }) });     // ?lang=en → palabras en inglés
   });
 
   // ---------- Países ----------
