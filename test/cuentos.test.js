@@ -50,3 +50,33 @@ describe('cuentos', () => {
     }
   });
 });
+
+describe('cuentos en inglés', () => {
+  vm.runInContext(fs.readFileSync(new URL('../public/js/historias-en.js', import.meta.url), 'utf8'), ctx);
+  const EN = ctx.window.HISTORIAS_EN;
+
+  test('cada cuento tiene su versión en inglés con las mismas páginas y preguntas', () => {
+    for (const h of HISTORIAS) {
+      const e = EN[h.id];
+      assert.ok(e, `falta en inglés: ${h.id}`);
+      for (const campo of ['titulo', 'autor', 'resumen', 'moraleja']) assert.ok(e[campo]?.trim(), `${h.id}: falta ${campo}`);
+      assert.equal(e.paginas.length, h.paginas.length, `${h.id}: distinto número de páginas`);
+      assert.equal(e.preguntas.length, h.preguntas.length, `${h.id}: distinto número de preguntas`);
+      e.preguntas.forEach(([q, ops, ok], i) => {
+        assert.ok(q.trim() && ops.length === h.preguntas[i][1].length, `${h.id}: pregunta ${i + 1}`);
+        assert.equal(ok, h.preguntas[i][2], `${h.id}: la respuesta correcta de la pregunta ${i + 1} cambió de lugar`);
+      });
+    }
+    assert.deepEqual(Object.keys(EN).sort(), HISTORIAS.map(h => h.id).sort());
+  });
+
+  test('las palabras nuevas en inglés están bien marcadas', () => {
+    for (const [id, e] of Object.entries(EN)) {
+      const texto = [...e.paginas, e.moraleja].join(' ');
+      const marcas = [...texto.matchAll(MARCA)];
+      assert.ok(marcas.length >= 1, `${id}: no tiene palabras nuevas`);
+      for (const m of marcas) assert.match(m[2] || m[1], /^[A-Za-z][A-Za-z' -]*$/, `${id}: palabra rara «${m[0]}»`);
+      assert.equal((texto.match(/[{}]/g) || []).length, marcas.length * 2, `${id}: llaves sin cerrar`);
+    }
+  });
+});

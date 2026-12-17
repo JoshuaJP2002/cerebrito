@@ -5,18 +5,48 @@
    ========================================================= */
 window.CerebritoCuentos = function crearCuentos(ctx) {
   const { $, esc } = ctx;
-  const HISTORIAS = window.HISTORIAS || [];
+  const L = window.L || (es => es);
+  const EN = Boolean(window.Idioma?.en);
+  const VOZ = EN ? 'en-US' : 'es-ES';
+  let HISTORIAS = window.HISTORIAS || [];
+
+  // ---------- Cuentos en inglés: historias-en.js se descarga solo cuando la página está en inglés ----------
+  const traducir = (h, e) => (e ? {
+    ...h,
+    titulo: e.titulo, autor: e.autor, resumen: e.resumen, moraleja: e.moraleja, preguntas: e.preguntas,
+    paginas: h.paginas.map((p, i) => ({ ...p, texto: e.paginas[i] ?? p.texto }))
+  } : h);
+  let enIngles = null;
+  function cargarIngles() {
+    enIngles ??= new Promise(listo => {
+      const s = document.createElement('script');
+      s.src = 'js/historias-en.js';
+      s.onload = () => { HISTORIAS = HISTORIAS.map(h => traducir(h, window.HISTORIAS_EN?.[h.id])); listo(); };
+      s.onerror = () => { enIngles = null; listo(); };     // sin conexión: se muestran en español
+      document.head.appendChild(s);
+    });
+    return enIngles;
+  }
+  /** En inglés, primero se cargan los textos; mientras tanto se ve "Loading…". */
+  const conIdioma = fn => (...args) => {
+    if (!EN || window.HISTORIAS_EN) return fn(...args);
+    $('#cuentos').innerHTML = `<div class="loading">Loading the stories<span class="dots"></span></div>`;
+    return cargarIngles().then(() => fn(...args));
+  };
+  if (EN && window.HISTORIAS_EN) HISTORIAS = HISTORIAS.map(h => traducir(h, window.HISTORIAS_EN[h.id]));
   const CLAVE_PROGRESO = 'cerebrito:cuentos';
   const CLAVE_LETRA = 'cerebrito:cuentos-letra';
   const TAMANOS = ['chica', 'normal', 'grande', 'enorme'];
 
   const EDADES = [
-    { id: '', nombre: 'Todas las edades' },
-    { id: '3-6', nombre: '🧸 3 a 6 años' },
-    { id: '6-9', nombre: '🎒 6 a 9 años' },
-    { id: '9-12', nombre: '🔭 9 a 12 años' }
+    { id: '', nombre: L('Todas las edades', 'All ages') },
+    { id: '3-6', nombre: L('🧸 3 a 6 años', '🧸 Ages 3 to 6') },
+    { id: '6-9', nombre: L('🎒 6 a 9 años', '🎒 Ages 6 to 9') },
+    { id: '9-12', nombre: L('🔭 9 a 12 años', '🔭 Ages 9 to 12') }
   ];
-  const TIPOS = { clasico: '📜 Clásico', fabula: '🦊 Fábula', original: '🧠 Original' };
+  const TIPOS = EN
+    ? { clasico: '📜 Classic', fabula: '🦊 Fable', original: '🧠 Original' }
+    : { clasico: '📜 Clásico', fabula: '🦊 Fábula', original: '🧠 Original' };
 
   // Igual que en los juegos: cuando existan las cuentas, "premium" vendrá del servidor.
   // Por ahora todo se desbloquea solo en tu computadora (localhost) para poder probarlo.
@@ -46,7 +76,7 @@ window.CerebritoCuentos = function crearCuentos(ctx) {
   const MARCA = /\{([^}|]+)(?:\|([^}]+))?\}/g;
   const textoPlano = t => String(t).replace(MARCA, (_, forma) => forma);
   const conPalabras = t => esc(t).replace(MARCA, (_, forma, lema) =>
-    `<button type="button" class="cu-palabra" data-cu-palabra="${lema || forma}" title="Ver «${lema || forma}» en el diccionario">${forma}</button>`);
+    `<button type="button" class="cu-palabra" data-cu-palabra="${lema || forma}" title="${L(`Ver «${lema || forma}» en el diccionario`, `See “${lema || forma}” in the dictionary`)}">${forma}</button>`);
   const palabrasNuevas = h => {
     const vistas = new Map();
     for (const t of [...h.paginas.map(p => p.texto), h.moraleja]) {
@@ -76,7 +106,7 @@ window.CerebritoCuentos = function crearCuentos(ctx) {
   function mostrarBiblioteca() {
     actual = null;
     ctx.callar?.();
-    document.title = 'Cuentos · Cerebrito';
+    document.title = L('Cuentos · Cerebrito', 'Stories · Cerebrito');
     const progreso = leer();
     const lista = HISTORIAS.filter(h => (!filtros.edad || h.edad === filtros.edad) && (!filtros.tipo || h.tipo === filtros.tipo));
     const leyendo = HISTORIAS
@@ -86,28 +116,28 @@ window.CerebritoCuentos = function crearCuentos(ctx) {
 
     $('#cuentos').innerHTML = `
       <div class="panel-head">
-        <h1>📖 Cuentos</h1>
-        <p class="hero-sub">Historias clásicas y originales para leer, escuchar y aprender palabras nuevas.</p>
-        <p class="cu-contador">📚 Has leído <strong>${leidos}</strong> de ${HISTORIAS.length} cuentos</p>
+        <h1>${L('📖 Cuentos', '📖 Stories')}</h1>
+        <p class="hero-sub">${L('Historias clásicas y originales para leer, escuchar y aprender palabras nuevas.', 'Classic and original stories to read, listen to and learn new words.')}</p>
+        <p class="cu-contador">${L(`📚 Has leído <strong>${leidos}</strong> de ${HISTORIAS.length} cuentos`, `📚 You have read <strong>${leidos}</strong> of ${HISTORIAS.length} stories`)}</p>
       </div>
       ${leyendo ? `
         <a class="cu-seguir tema-${leyendo.color}" href="#/cuento/${leyendo.id}">
           <span class="cu-seguir-emoji" aria-hidden="true">${esc(leyendo.portada[0])}</span>
-          <span><small>Seguir leyendo</small><strong>${esc(leyendo.titulo)}</strong>
-            <small>Página ${progreso[leyendo.id].pagina + 1} de ${leyendo.paginas.length}</small></span>
+          <span><small>${L('Seguir leyendo', 'Keep reading')}</small><strong>${esc(leyendo.titulo)}</strong>
+            <small>${L('Página', 'Page')} ${progreso[leyendo.id].pagina + 1} ${L('de', 'of')} ${leyendo.paginas.length}</small></span>
           <span class="cu-seguir-flecha" aria-hidden="true">▶</span>
         </a>` : ''}
-      <div class="cu-filtros" role="group" aria-label="Filtrar cuentos">
+      <div class="cu-filtros" role="group" aria-label="${L('Filtrar cuentos', 'Filter stories')}">
         ${EDADES.map(e => `<button type="button" class="chip${filtros.edad === e.id ? ' on' : ''}" data-cu-edad="${e.id}" aria-pressed="${filtros.edad === e.id}">${e.nombre}</button>`).join('')}
       </div>
-      <div class="cu-filtros" role="group" aria-label="Tipo de cuento">
-        ${[['', '✨ Todos'], ...Object.entries(TIPOS)].map(([id, n]) => `<button type="button" class="chip${filtros.tipo === id ? ' on' : ''}" data-cu-tipo="${id}" aria-pressed="${filtros.tipo === id}">${n}</button>`).join('')}
+      <div class="cu-filtros" role="group" aria-label="${L('Tipo de cuento', 'Type of story')}">
+        ${[['', L('✨ Todos', '✨ All')], ...Object.entries(TIPOS)].map(([id, n]) => `<button type="button" class="chip${filtros.tipo === id ? ' on' : ''}" data-cu-tipo="${id}" aria-pressed="${filtros.tipo === id}">${n}</button>`).join('')}
       </div>
-      ${lista.length ? '' : '<p class="empty">No hay cuentos con estos filtros todavía.</p>'}
-      ${estante(lista.filter(h => !h.premium), '📚 Cuentos gratis', progreso)}
-      ${estante(lista.filter(h => h.premium), '⭐ Cuentos Premium', progreso,
-        PLAN.premium ? '' : 'Nuevas historias cada mes con Cerebrito Premium, muy pronto.')}
-      <p class="cu-nota">📜 Los cuentos clásicos son de dominio público y están contados con palabras de Cerebrito. Las historias originales son de Cerebrito.</p>`;
+      ${lista.length ? '' : `<p class="empty">${L('No hay cuentos con estos filtros todavía.', 'There are no stories with these filters yet.')}</p>`}
+      ${estante(lista.filter(h => !h.premium), L('📚 Cuentos gratis', '📚 Free stories'), progreso)}
+      ${estante(lista.filter(h => h.premium), L('⭐ Cuentos Premium', '⭐ Premium stories'), progreso,
+        PLAN.premium ? '' : L('Nuevas historias cada mes con Cerebrito Premium, muy pronto.', 'New stories every month with Cerebrito Premium, coming soon.'))}
+      <p class="cu-nota">${L('📜 Los cuentos clásicos son de dominio público y están contados con palabras de Cerebrito. Las historias originales son de Cerebrito.', '📜 The classic tales are in the public domain and are told in Cerebrito’s own words. The original stories are by Cerebrito.')}</p>`;
   }
 
   function estante(lista, titulo, progreso, nota = '') {
@@ -119,10 +149,10 @@ window.CerebritoCuentos = function crearCuentos(ctx) {
         ${lista.map(h => `
           <a class="cu-libro${bloqueado(h) ? ' bloqueado' : ''}" href="#/cuento/${h.id}">
             ${portada(h)}
-            ${progreso[h.id]?.leido ? '<span class="cu-cinta">✅ Leído</span>' : ''}
+            ${progreso[h.id]?.leido ? `<span class="cu-cinta">${L('✅ Leído', '✅ Read')}</span>` : ''}
             <span class="cu-libro-info">
               <strong>${esc(h.titulo)}</strong>
-              <small>${TIPOS[h.tipo]} · ${h.edad} años · ⏱️ ${minutos(h)} min</small>
+              <small>${TIPOS[h.tipo]} · ${EN ? `ages ${h.edad}` : `${h.edad} años`} · ⏱️ ${minutos(h)} min</small>
               <span class="cu-libro-resumen">${esc(h.resumen)}</span>
             </span>
           </a>`).join('')}
@@ -135,15 +165,15 @@ window.CerebritoCuentos = function crearCuentos(ctx) {
     document.title = `${h.titulo} · Cerebrito`;
     $('#cuentos').innerHTML = `
       <div class="cu-lector tema-${h.color}">
-        <div class="cu-barra"><a class="cu-volver" href="#/cuentos">← Biblioteca</a></div>
+        <div class="cu-barra"><a class="cu-volver" href="#/cuentos">${L('← Biblioteca', '← Library')}</a></div>
         <article class="cu-pagina cu-candado">
           ${portada(h, { grande: true })}
           <span class="jg-etiqueta premium">🔒 Premium</span>
           <h2>${esc(h.titulo)}</h2>
           <p class="cu-texto">${esc(h.resumen)}</p>
-          <p>Este cuento es parte de <strong>Cerebrito Premium</strong>, que muy pronto estará disponible.</p>
-          <p class="cu-ayuda">¿Eres niño o niña? Pídele ayuda a un adulto para desbloquearlo.</p>
-          <a class="cu-flecha principal" href="#/cuentos">📚 Ver los cuentos gratis</a>
+          <p>${L('Este cuento es parte de <strong>Cerebrito Premium</strong>, que muy pronto estará disponible.', 'This story is part of <strong>Cerebrito Premium</strong>, which will be available very soon.')}</p>
+          <p class="cu-ayuda">${L('¿Eres niño o niña? Pídele ayuda a un adulto para desbloquearlo.', 'Are you a kid? Ask an adult for help to unlock it.')}</p>
+          <a class="cu-flecha principal" href="#/cuentos">${L('📚 Ver los cuentos gratis', '📚 See the free stories')}</a>
         </article>
       </div>`;
     window.scrollTo({ top: 0 });
@@ -170,22 +200,22 @@ window.CerebritoCuentos = function crearCuentos(ctx) {
     $('#cuentos').innerHTML = `
       <div class="cu-lector tema-${h.color} letra-${tamanoLetra()}">
         <div class="cu-barra">
-          <a class="cu-volver" href="#/cuentos">← Biblioteca</a>
+          <a class="cu-volver" href="#/cuentos">${L('← Biblioteca', '← Library')}</a>
           <div class="cu-barra-titulo"><strong>${esc(h.titulo)}</strong><small>${esc(h.autor)}</small></div>
           <div class="cu-herramientas">
-            <button type="button" class="cu-boton" data-cu-letra="-1" aria-label="Letra más pequeña">A−</button>
-            <button type="button" class="cu-boton" data-cu-letra="1" aria-label="Letra más grande">A+</button>
+            <button type="button" class="cu-boton" data-cu-letra="-1" aria-label="${L('Letra más pequeña', 'Smaller text')}">A−</button>
+            <button type="button" class="cu-boton" data-cu-letra="1" aria-label="${L('Letra más grande', 'Bigger text')}">A+</button>
           </div>
         </div>
         <div class="cu-progreso" role="progressbar" aria-valuemin="0" aria-valuemax="${total}" aria-valuenow="${Math.min(pagina + 1, total)}"
-          aria-label="Avance del cuento">${h.paginas.map((_, i) => `<span class="${i < pagina ? 'hecho' : i === pagina ? 'actual' : ''}"></span>`).join('')}<span class="${final ? 'actual' : ''}">⭐</span></div>
+          aria-label="${L('Avance del cuento', 'Story progress')}">${h.paginas.map((_, i) => `<span class="${i < pagina ? 'hecho' : i === pagina ? 'actual' : ''}"></span>`).join('')}<span class="${final ? 'actual' : ''}">⭐</span></div>
         ${final ? pintarFinal() : pintarPagina()}
         <div class="cu-navegar">
-          <button type="button" class="cu-flecha" data-cu-ir="-1" ${pagina === 0 ? 'disabled' : ''}>◀ Anterior</button>
-          <span class="cu-num">${final ? '⭐ Final' : `Página ${pagina + 1} de ${total}`}</span>
+          <button type="button" class="cu-flecha" data-cu-ir="-1" ${pagina === 0 ? 'disabled' : ''}>${L('◀ Anterior', '◀ Back')}</button>
+          <span class="cu-num">${final ? L('⭐ Final', '⭐ The end') : `${L('Página', 'Page')} ${pagina + 1} ${L('de', 'of')} ${total}`}</span>
           ${final
-            ? '<a class="cu-flecha principal" href="#/cuentos">📚 Otro cuento</a>'
-            : `<button type="button" class="cu-flecha principal" data-cu-ir="1">${pagina === total - 1 ? 'Terminar ⭐' : 'Siguiente ▶'}</button>`}
+            ? `<a class="cu-flecha principal" href="#/cuentos">${L('📚 Otro cuento', '📚 Another story')}</a>`
+            : `<button type="button" class="cu-flecha principal" data-cu-ir="1">${pagina === total - 1 ? L('Terminar ⭐', 'Finish ⭐') : L('Siguiente ▶', 'Next ▶')}</button>`}
         </div>
       </div>`;
   }
@@ -198,8 +228,8 @@ window.CerebritoCuentos = function crearCuentos(ctx) {
         ${pagina === 0 ? `<div class="cu-pagina-portada">${portada(h, { grande: true })}</div>` : ''}
         <div class="cu-dibujo" aria-hidden="true">${esc(p.dibujo)}</div>
         <p class="cu-texto">${conPalabras(p.texto)}</p>
-        <button type="button" class="cu-escuchar" data-cu-escuchar>🔊 Escuchar esta página</button>
-        ${pagina === 0 && palabrasNuevas(h).length ? '<p class="cu-ayuda">💡 Toca las <span class="cu-palabra demo">palabras subrayadas</span> para ver qué significan.</p>' : ''}
+        <button type="button" class="cu-escuchar" data-cu-escuchar>${L('🔊 Escuchar esta página', '🔊 Listen to this page')}</button>
+        ${pagina === 0 && palabrasNuevas(h).length ? `<p class="cu-ayuda">${L('💡 Toca las <span class="cu-palabra demo">palabras subrayadas</span> para ver qué significan.', '💡 Tap the <span class="cu-palabra demo">underlined words</span> to see what they mean.')}</p>` : ''}
       </article>`;
   }
 
@@ -210,13 +240,13 @@ window.CerebritoCuentos = function crearCuentos(ctx) {
     return `
       <article class="cu-pagina cu-final">
         <div class="cu-dibujo" aria-hidden="true">🌟</div>
-        <h2>¡Terminaste el cuento!</h2>
-        <div class="cu-moraleja"><strong>💡 Lo que aprendimos</strong><p>${conPalabras(h.moraleja)}</p></div>
-        <div class="cu-nuevas"><strong>📚 Palabras nuevas</strong>
+        <h2>${L('¡Terminaste el cuento!', 'You finished the story!')}</h2>
+        <div class="cu-moraleja"><strong>${L('💡 Lo que aprendimos', '💡 What we learned')}</strong><p>${conPalabras(h.moraleja)}</p></div>
+        <div class="cu-nuevas"><strong>${L('📚 Palabras nuevas', '📚 New words')}</strong>
           <div>${palabrasNuevas(h).map(w => `<button type="button" class="pill sinonimo" data-cu-palabra="${esc(w)}">${esc(w)}</button>`).join('')}</div>
         </div>
         <div class="cu-preguntas">
-          <strong>🤔 ¿Entendiste el cuento?</strong>
+          <strong>${L('🤔 ¿Entendiste el cuento?', '🤔 Did you understand the story?')}</strong>
           ${h.preguntas.map(([q, ops, ok], i) => `
             <fieldset class="cu-pregunta">
               <legend>${i + 1}. ${esc(q)}</legend>
@@ -226,7 +256,9 @@ window.CerebritoCuentos = function crearCuentos(ctx) {
                 return `<button type="button" class="cu-opcion${estado}" data-cu-respuesta="${i}:${j}" ${respuestas[i] !== undefined ? 'disabled' : ''}>${esc(o)}</button>`;
               }).join('')}
             </fieldset>`).join('')}
-          ${todas ? `<p class="cu-resultado">${bien === h.preguntas.length ? '🏆 ¡Perfecto! Acertaste todas.' : `👏 Acertaste ${bien} de ${h.preguntas.length}. ¡Muy bien!`}</p>` : ''}
+          ${todas ? `<p class="cu-resultado">${bien === h.preguntas.length
+            ? L('🏆 ¡Perfecto! Acertaste todas.', '🏆 Perfect! You got them all right.')
+            : L(`👏 Acertaste ${bien} de ${h.preguntas.length}. ¡Muy bien!`, `👏 You got ${bien} of ${h.preguntas.length} right. Well done!`)}</p>` : ''}
         </div>
       </article>`;
   }
@@ -263,12 +295,12 @@ window.CerebritoCuentos = function crearCuentos(ctx) {
     else if (d.cuIr) ir(Number(d.cuIr));
     else if (d.cuLetra) cambiarLetra(Number(d.cuLetra));
     else if (d.cuPalabra && !b.classList.contains('demo')) ctx.abrirPalabra?.(d.cuPalabra);
-    else if (d.cuEscuchar !== undefined && actual) ctx.hablar?.(textoPlano(actual.h.paginas[actual.pagina].texto), 'es-ES', b);
+    else if (d.cuEscuchar !== undefined && actual) ctx.hablar?.(textoPlano(actual.h.paginas[actual.pagina].texto), VOZ, b);
     else if (d.cuRespuesta) {
       const [i, j] = d.cuRespuesta.split(':').map(Number);
       if (respuestas[i] !== undefined) return;
       respuestas[i] = j;
-      if (j === actual.h.preguntas[i][2]) ctx.toast?.('✅ ¡Correcto!'); else ctx.toast?.('💪 Casi. Mira la respuesta en verde.');
+      if (j === actual.h.preguntas[i][2]) ctx.toast?.(L('✅ ¡Correcto!', '✅ Correct!')); else ctx.toast?.(L('💪 Casi. Mira la respuesta en verde.', '💪 Almost. Look at the answer in green.'));
       pintarLector();
       const hechas = respuestas.filter(r => r !== undefined).length;
       if (hechas === actual.h.preguntas.length && respuestas.every((r, k) => r === actual.h.preguntas[k][2])) ctx.confeti?.();
@@ -283,8 +315,8 @@ window.CerebritoCuentos = function crearCuentos(ctx) {
   });
 
   return {
-    mostrar: mostrarBiblioteca,
-    abrir,
-    _interno: { textoPlano, palabrasNuevas, minutos, HISTORIAS, PLAN }
+    mostrar: conIdioma(mostrarBiblioteca),
+    abrir: conIdioma(abrir),
+    _interno: { textoPlano, palabrasNuevas, minutos, get HISTORIAS() { return HISTORIAS; }, PLAN }
   };
 };

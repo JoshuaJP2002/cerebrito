@@ -864,7 +864,7 @@
   }
 
   // Secciones que todavía no están traducidas: en inglés se muestran en español con un aviso
-  const SOLO_ESPANOL = ['juegos', 'estudio', 'cuentos'];
+  const SOLO_ESPANOL = ['juegos', 'estudio'];
   function avisoSoloEspanol(v) {
     if (!EN || !SOLO_ESPANOL.includes(v)) return;
     const seccion = $(`#view-${v}`);
