@@ -40,6 +40,12 @@
   function cambiar(nuevo) {
     if (!VALIDOS.includes(nuevo) || nuevo === actual) return;
     try { localStorage.setItem(CLAVE, nuevo); } catch { /* sin almacenamiento */ }
+    // Una palabra de un diccionario no existe en el otro: app.js dice a dónde ir (su traducción o el inicio)
+    if (/^#\/(palabra|buscar)\//.test(location.hash)) {
+      let destino = '#/';
+      try { destino = window.Idioma.destinoAlCambiar?.(nuevo) || '#/'; } catch { /* inicio */ }
+      history.replaceState(null, '', `${location.pathname}${destino}`);
+    }
     // Se recarga para que todo (textos, diccionario, voces) quede en el idioma nuevo
     location.reload();
   }
@@ -67,7 +73,8 @@
     cambiar,
     /** L('texto en español', 'English text') */
     L: (es, ingles) => (en ? ingles : es),
-    locale: en ? 'en-US' : 'es-DO'
+    locale: en ? 'en-US' : 'es-DO',
+    destinoAlCambiar: null       // app.js lo define: a dónde ir si se cambia de idioma viendo una palabra
   };
   window.L = window.Idioma.L;
 })();

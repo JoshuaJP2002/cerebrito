@@ -873,6 +873,17 @@
       '<p class="aviso-idioma"><span aria-hidden="true">🇪🇸</span> This section is in Spanish for now. We’re translating it into English. Coming soon!</p>');
   }
 
+  // Al cambiar de idioma viendo una palabra: se abre su traducción en el otro diccionario
+  // (mariposa → butterfly, resident → residente). "el/la/to/the…" se quitan; si hay dos, se usa la primera.
+  const ARTICULOS = /^(el|la|los|las|un|una|lo|to|the|a|an)\s+/i;
+  IDIOMA.destinoAlCambiar = nuevo => {
+    const w = state.current.type === 'word' ? state.current.word : null;
+    const trad = w?.traducciones?.[nuevo];
+    if (!trad) return '#/';
+    const palabra = String(trad).split(/\s*[\/,;(]\s*/)[0].replace(ARTICULOS, '').trim().toLowerCase();
+    return palabra && VALID_QUERY.test(palabra) ? `#/palabra/${encodeURIComponent(palabra)}` : '#/';
+  };
+
   function route() {
     let hash = '';
     try { hash = decodeURIComponent(location.hash.slice(1)); } catch { hash = ''; }
