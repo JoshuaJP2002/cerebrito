@@ -33,6 +33,7 @@ window.CerebritoCuenta = function crearCuenta(ctx) {
   let editando = false;          // modo editar perfiles
   let creandoPerfil = false;
   let googleCargado = null;
+  let googleIniciado = false;
 
   // ---------- Utilidades ----------
   const leer = k => { try { return localStorage.getItem(k); } catch { return null; } };
@@ -496,11 +497,28 @@ window.CerebritoCuenta = function crearCuenta(ctx) {
     });
     googleCargado.then(() => {
       if (!window.google?.accounts?.id || !document.body.contains(lugar)) return;
-      window.google.accounts.id.initialize({ client_id: sesion.config.google, callback: alEntrarConGoogle, ux_mode: 'popup', context: 'signin' });
-      window.google.accounts.id.renderButton(lugar, {
-        theme: 'outline', size: 'large', shape: 'pill', text: 'continue_with', locale: EN ? 'en' : 'es',
-        width: Math.min(320, lugar.clientWidth || 320)
-      });
+      // Google se inicializa una sola vez (si se repite, avisa en la consola y puede fallar)
+      if (!googleIniciado) {
+        window.google.accounts.id.initialize({ client_id: sesion.config.google, callback: alEntrarConGoogle, ux_mode: 'popup', context: 'signin' });
+        googleIniciado = true;
+      }
+      // El botón se dibuja con el ancho real de su espacio, y se vuelve a dibujar si ese ancho cambia
+      // (sección que se hace visible, celular girado, ventana más angosta…); si no, sale cortado
+      let anchoDibujado = 0;
+      const dibujar = () => {
+        const ancho = Math.round(Math.max(200, Math.min(400, lugar.getBoundingClientRect().width)));
+        if (!lugar.isConnected || !lugar.getBoundingClientRect().width || Math.abs(ancho - anchoDibujado) < 12) return;
+        anchoDibujado = ancho;
+        lugar.innerHTML = '';
+        window.google.accounts.id.renderButton(lugar, {
+          theme: 'outline', size: 'large', shape: 'pill', text: 'continue_with', locale: EN ? 'en' : 'es', width: ancho
+        });
+      };
+      if ('ResizeObserver' in window) {
+        const vigia = new ResizeObserver(() => { if (!lugar.isConnected) vigia.disconnect(); else dibujar(); });
+        vigia.observe(lugar);
+      }
+      dibujar();
     }).catch(() => { lugar.innerHTML = `<p class="ct-nota">${L('No se pudo cargar el botón de Google.', 'The Google button could not load.')}</p>`; });
   }
 

@@ -24,7 +24,7 @@ html[data-tema="noche"] .cuenta-btn { background: #F3F0FF; }
 .ct-pestanas button { padding: .6rem; border-radius: 999px; font-weight: 800; color: #6B6684; }
 .ct-pestanas button.on { background: var(--white); color: #3E3A56; box-shadow: var(--shadow-sm); }
 
-.ct-google { display: flex; justify-content: center; min-height: 44px; }
+.ct-google { display: flex; justify-content: center; min-height: 44px; width: 100%; max-width: 400px; margin-inline: auto; }
 .ct-o { display: flex; align-items: center; gap: .7rem; margin: 1rem 0; color: #9A94B5; font-size: .85rem; font-weight: 700; }
 .ct-o::before, .ct-o::after { content: ''; flex: 1; height: 1px; background: #E6E0FA; }
 
