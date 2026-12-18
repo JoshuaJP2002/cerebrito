@@ -63,7 +63,7 @@ export function crearApp({
   }));
   // La página no puede usar cámara, micrófono, ubicación, pagos, etc. (aunque alguien lo intente)
   app.use((req, res, next) => {
-    res.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=(), usb=(), serial=(), bluetooth=(), interest-cohort=()');
+    res.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=(), usb=(), serial=(), bluetooth=()');
     next();
   });
 
