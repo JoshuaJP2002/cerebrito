@@ -6,29 +6,46 @@
    ========================================================= */
 window.CerebritoEstudio = function crearEstudio(ctx) {
   const { $, esc } = ctx;
-  const MATERIAS = window.ESTUDIO || [];
+  const L = window.L || (es => es);
+  const EN = Boolean(window.Idioma?.en);
+  // En inglés, los libros salen de estudio-en.js (se descarga solo cuando la página está en inglés)
+  let MATERIAS = window.ESTUDIO || [];
+  let enIngles = null;
+  function cargarIngles() {
+    enIngles ??= new Promise(listo => {
+      const s = document.createElement('script');
+      s.src = 'js/estudio-en.js';
+      s.onload = () => { if (window.ESTUDIO_EN?.length) MATERIAS = window.ESTUDIO_EN; listo(); };
+      s.onerror = () => { enIngles = null; listo(); };          // sin conexión: se muestran en español
+      document.head.appendChild(s);
+    });
+    return enIngles;
+  }
+  if (EN && window.ESTUDIO_EN?.length) MATERIAS = window.ESTUDIO_EN;
   const UNIDADES_GRATIS = 3;
   const APROBAR = 0.75;                       // 3 de 4 respuestas para completar la unidad
   const CLAVE_PROGRESO = 'cerebrito:estudio';
   const CLAVE_NOTAS = 'cerebrito:estudio-notas';
-  const NIVELES = { primaria: '🎒 Primaria', secundaria: '🎓 Secundaria' };
+  const NIVELES = EN
+    ? { primaria: '🎒 Elementary school', secundaria: '🎓 Middle and high school' }
+    : { primaria: '🎒 Primaria', secundaria: '🎓 Secundaria' };
   const CLAVE_PAIS = 'cerebrito:pais';
   const PAIS_POR_DEFECTO = 'DO';
 
   // ---------- «Mi País»: un libro por país; se muestra el del país de la persona ----------
-  const LIBROS_PAIS = MATERIAS.filter(m => m.pais);
+  const librosPais = () => MATERIAS.filter(m => m.pais);
   // Se adivina por el idioma del dispositivo (es-DO, es-MX…) y la persona lo puede cambiar
   function paisDetectado() {
     for (const idioma of navigator.languages || [navigator.language || '']) {
       const region = String(idioma).split('-')[1]?.toUpperCase();
-      if (region && LIBROS_PAIS.some(m => m.pais === region)) return region;
+      if (region && librosPais().some(m => m.pais === region)) return region;
     }
     return PAIS_POR_DEFECTO;
   }
   function paisElegido() {
     let guardado = '';
     try { guardado = localStorage.getItem(CLAVE_PAIS) || ''; } catch { /* nada */ }
-    return LIBROS_PAIS.some(m => m.pais === guardado) ? guardado : paisDetectado();
+    return librosPais().some(m => m.pais === guardado) ? guardado : paisDetectado();
   }
   const visibles = () => MATERIAS.filter(m => !m.pais || m.pais === paisElegido());
 
@@ -63,7 +80,7 @@ window.CerebritoEstudio = function crearEstudio(ctx) {
   const MARCA = /\{([^}|]+)(?:\|([^}]+))?\}/g;
   const plano = t => String(t).replace(MARCA, (_, f) => f);
   const conPalabras = t => esc(t).replace(MARCA, (_, forma, lema) =>
-    `<button type="button" class="es-palabra" data-es-palabra="${lema || forma}" title="Ver «${lema || forma}» en el diccionario">${forma}</button>`);
+    `<button type="button" class="es-palabra" data-es-palabra="${lema || forma}" title="${L(`Ver «${lema || forma}» en el diccionario`, `See “${lema || forma}” in the dictionary`)}">${forma}</button>`);
 
   const avanceMateria = m => {
     const p = progreso().unidades;
@@ -77,7 +94,7 @@ window.CerebritoEstudio = function crearEstudio(ctx) {
   function mostrarEstante() {
     lectura = null;
     ctx.callar?.();
-    document.title = 'Estudio · Cerebrito';
+    document.title = L('Estudio · Cerebrito', 'Study · Cerebrito');
     const p = progreso();
     const mm = p.marcador && MATERIAS.find(x => x.id === p.marcador.materia);
     const mu = mm && mm.unidades.find(x => x.id === p.marcador.unidad);
@@ -85,20 +102,20 @@ window.CerebritoEstudio = function crearEstudio(ctx) {
 
     $('#estudio').innerHTML = `
       <div class="panel-head">
-        <h1>📚 Estudio</h1>
-        <p class="hero-sub">Las materias básicas explicadas paso a paso, de lo más fácil a lo más difícil. Toca un libro para abrirlo.</p>
+        <h1>${L('📚 Estudio', '📚 Study')}</h1>
+        <p class="hero-sub">${L('Las materias básicas explicadas paso a paso, de lo más fácil a lo más difícil. Toca un libro para abrirlo.', 'The core school subjects explained step by step, from easiest to hardest. Tap a book to open it.')}</p>
       </div>
       ${seguir ? `
         <a class="es-seguir tema-${seguir.m.color}" href="#/estudio/${seguir.m.id}/${seguir.u.id}">
           <span class="es-seguir-icono" aria-hidden="true">🔖</span>
-          <span><small>Seguir estudiando · ${esc(seguir.m.nombre)}</small><strong>${esc(seguir.u.titulo)}</strong></span>
+          <span><small>${L('Seguir estudiando', 'Keep studying')} · ${esc(seguir.m.nombre)}</small><strong>${esc(seguir.u.titulo)}</strong></span>
           <span class="es-seguir-flecha" aria-hidden="true">▶</span>
         </a>` : ''}
       <div class="es-estante" role="list">
         ${visibles().map(m => {
           const a = avanceMateria(m);
           return `
-          <a class="es-lomo tema-${m.color}" role="listitem" href="#/estudio/${m.id}" aria-label="${esc(m.nombre)}: ${a.hechas} de ${a.total} unidades completadas">
+          <a class="es-lomo tema-${m.color}" role="listitem" href="#/estudio/${m.id}" aria-label="${esc(m.nombre)}: ${a.hechas} ${L('de', 'of')} ${a.total} ${L('unidades completadas', 'units completed')}">
             <span class="es-lomo-emoji" aria-hidden="true">${esc(m.emoji)}</span>
             <span class="es-lomo-titulo">${esc(m.corto || m.nombre)}</span>
             <span class="es-lomo-pie" aria-hidden="true">${a.hechas}/${a.total}</span>
@@ -114,13 +131,13 @@ window.CerebritoEstudio = function crearEstudio(ctx) {
         }).join('')}
       </div>
       <div class="es-pais">
-        <label for="es-pais-elegir">🌎 Libro de «Mi País»:</label>
+        <label for="es-pais-elegir">${L('🌎 Libro de «Mi País»:', '🌎 “My Country” book:')}</label>
         <select id="es-pais-elegir">
-          ${LIBROS_PAIS.map(m => `<option value="${m.pais}" ${m.pais === paisElegido() ? 'selected' : ''}>${m.bandera} ${esc(m.paisNombre)}</option>`).join('')}
-          <option disabled>🌎 Más países muy pronto…</option>
+          ${librosPais().map(m => `<option value="${m.pais}" ${m.pais === paisElegido() ? 'selected' : ''}>${m.bandera} ${esc(m.paisNombre)}</option>`).join('')}
+          <option disabled>${L('🌎 Más países muy pronto…', '🌎 More countries coming soon…')}</option>
         </select>
       </div>
-      <p class="es-nota-pie">🎒 Primaria y 🎓 secundaria · Las 3 primeras unidades de cada materia son gratis.</p>`;
+      <p class="es-nota-pie">${L('🎒 Primaria y 🎓 secundaria · Las 3 primeras unidades de cada materia son gratis.', '🎒 Elementary and 🎓 middle and high school · The first 3 units of every subject are free.')}</p>`;
     pintarBarras();
   }
 
@@ -133,25 +150,25 @@ window.CerebritoEstudio = function crearEstudio(ctx) {
   function mostrarIndice(m) {
     lectura = null;
     ctx.callar?.();
-    document.title = `${m.nombre} · Estudio · Cerebrito`;
+    document.title = `${m.nombre} · ${L('Estudio', 'Study')} · Cerebrito`;
     const p = progreso().unidades;
     const a = avanceMateria(m);
     const grupos = Object.keys(NIVELES).map(n => [n, m.unidades.filter(u => u.nivel === n)]).filter(([, l]) => l.length);
     $('#estudio').innerHTML = `
       <div class="es-indice tema-${m.color}">
-        <a class="es-volver" href="#/estudio">← Estante</a>
+        <a class="es-volver" href="#/estudio">${L('← Estante', '← Bookshelf')}</a>
         <div class="es-indice-grid">
           <div class="es-tapa" aria-hidden="true">
             <span class="es-tapa-emoji">${esc(m.emoji)}</span>
             <span class="es-tapa-titulo">${esc(m.nombre)}</span>
-            <span class="es-tapa-pie">Cerebrito · Estudio</span>
+            <span class="es-tapa-pie">Cerebrito · ${L('Estudio', 'Study')}</span>
           </div>
           <div class="es-contenido">
             <h1>${esc(m.nombre)}</h1>
             <p class="es-desc">${esc(m.desc)}</p>
             <div class="es-avance-total"><span class="es-barra" data-pct="${a.pct}"></span></div>
-            <p class="es-desc"><strong>${a.hechas}</strong> de ${a.total} unidades completadas</p>
-            <h2 class="es-indice-titulo">Índice</h2>
+            <p class="es-desc"><strong>${a.hechas}</strong> ${L('de', 'of')} ${a.total} ${L('unidades completadas', 'units completed')}</p>
+            <h2 class="es-indice-titulo">${L('Índice', 'Contents')}</h2>
             ${grupos.map(([n, lista]) => `
               <h3 class="es-nivel">${NIVELES[n]}</h3>
               <ol class="es-unidades">
@@ -163,9 +180,9 @@ window.CerebritoEstudio = function crearEstudio(ctx) {
                   return `
                   <li><a class="es-unidad${d.completada ? ' hecha' : ''}${cerrada ? ' cerrada' : ''}" href="#/estudio/${m.id}/${u.id}">
                     <span class="es-unidad-num">${d.completada ? '✓' : num}</span>
-                    <span class="es-unidad-texto"><strong>${esc(u.titulo)}</strong><small>${esc(u.grado)} · ${u.paginas.length} páginas + quiz</small></span>
+                    <span class="es-unidad-texto"><strong>${esc(u.titulo)}</strong><small>${esc(u.grado)} · ${u.paginas.length} ${L('páginas + quiz', 'pages + quiz')}</small></span>
                     <span class="es-unidad-marcas">
-                      ${nNotas ? `<span class="es-chip-nota" title="Tienes notas en esta unidad">📝 ${nNotas}</span>` : ''}
+                      ${nNotas ? `<span class="es-chip-nota" title="${L('Tienes notas en esta unidad', 'You have notes in this unit')}">📝 ${nNotas}</span>` : ''}
                       ${d.mejor !== undefined ? `<span class="es-chip">⭐ ${d.mejor}/${u.quiz.length}</span>` : ''}
                       ${esPremium(m, u) ? `<span class="jg-etiqueta premium">${cerrada ? '🔒' : '⭐'} Premium</span>` : ''}
                     </span>
@@ -187,10 +204,10 @@ window.CerebritoEstudio = function crearEstudio(ctx) {
         <div class="es-candado">
           <span class="jg-etiqueta premium">🔒 Premium</span>
           <h2>${esc(u.titulo)}</h2>
-          <p>${esc(u.grado)} · ${u.paginas.length} páginas + quiz</p>
-          <p>Esta unidad es parte de <strong>Cerebrito Premium</strong>, que muy pronto estará disponible.</p>
-          <p class="es-desc">¿Eres niño o niña? Pídele ayuda a un adulto para desbloquearla.</p>
-          <a class="es-boton principal" href="#/estudio/${m.id}">📖 Ver las unidades gratis</a>
+          <p>${esc(u.grado)} · ${u.paginas.length} ${L('páginas + quiz', 'pages + quiz')}</p>
+          <p>${L('Esta unidad es parte de <strong>Cerebrito Premium</strong>, que muy pronto estará disponible.', 'This unit is part of <strong>Cerebrito Premium</strong>, which will be available very soon.')}</p>
+          <p class="es-desc">${L('¿Eres niño o niña? Pídele ayuda a un adulto para desbloquearla.', 'Are you a kid? Ask an adult for help to unlock it.')}</p>
+          <a class="es-boton principal" href="#/estudio/${m.id}">${L('📖 Ver las unidades gratis', '📖 See the free units')}</a>
         </div>
       </div>`;
     window.scrollTo({ top: 0 });
@@ -227,13 +244,13 @@ window.CerebritoEstudio = function crearEstudio(ctx) {
     const tieneNota = (notas()[claveNota(m, u, i)] || '').trim();
     return `
       <div class="es-pagina-cabeza"><span>${esc(u.titulo)}</span>
-        <button type="button" class="es-icono${tieneNota ? ' con-nota' : ''}" data-es-nota="${i}" aria-label="Mi nota de esta página" title="Mi nota">📝</button>
-        <button type="button" class="es-icono" data-es-leer="${i}" aria-label="Escuchar esta página" title="Escuchar">🔊</button>
+        <button type="button" class="es-icono${tieneNota ? ' con-nota' : ''}" data-es-nota="${i}" aria-label="${L('Mi nota de esta página', 'My note for this page')}" title="${L('Mi nota', 'My note')}">📝</button>
+        <button type="button" class="es-icono" data-es-leer="${i}" aria-label="${L('Escuchar esta página', 'Listen to this page')}" title="${L('Escuchar', 'Listen')}">🔊</button>
       </div>
       <div class="es-dibujo" aria-hidden="true">${esc(pg.d)}</div>
       <h2 class="es-pagina-titulo">${esc(pg.t)}</h2>
       ${pg.p.map(t => `<p>${conPalabras(t)}</p>`).join('')}
-      ${pg.ej ? `<div class="es-ejemplo"><strong>Ejemplo</strong><pre${pg.ej.includes('\n') ? ' class="columnas"' : ''}>${conPalabras(pg.ej)}</pre></div>` : ''}
+      ${pg.ej ? `<div class="es-ejemplo"><strong>${L('Ejemplo', 'Example')}</strong><pre${pg.ej.includes('\n') ? ' class="columnas"' : ''}>${conPalabras(pg.ej)}</pre></div>` : ''}
       ${pie}`;
   }
 
@@ -243,7 +260,7 @@ window.CerebritoEstudio = function crearEstudio(ctx) {
     const bien = respuestas.filter((r, i) => r === u.quiz[i][2]).length;
     return `
       <div class="es-dibujo" aria-hidden="true">📝✨</div>
-      <h2 class="es-pagina-titulo">Quiz: ¿qué aprendiste?</h2>
+      <h2 class="es-pagina-titulo">${L('Quiz: ¿qué aprendiste?', 'Quiz: what did you learn?')}</h2>
       ${u.quiz.map(([q, ops, ok], i) => `
         <fieldset class="es-pregunta">
           <legend>${i + 1}. ${esc(q)}</legend>
@@ -255,9 +272,9 @@ window.CerebritoEstudio = function crearEstudio(ctx) {
       ${listas ? `
         <div class="es-resultado ${bien / u.quiz.length >= APROBAR ? 'aprobado' : ''}">
           ${bien / u.quiz.length >= APROBAR
-            ? `🏆 ¡${bien} de ${u.quiz.length}! Unidad completada.`
-            : `💪 ${bien} de ${u.quiz.length}. Necesitas ${Math.ceil(u.quiz.length * APROBAR)} para completar la unidad.`}
-          <button type="button" class="es-boton" data-es-repetir>🔁 Repetir el quiz</button>
+            ? L(`🏆 ¡${bien} de ${u.quiz.length}! Unidad completada.`, `🏆 ${bien} of ${u.quiz.length}! Unit completed.`)
+            : L(`💪 ${bien} de ${u.quiz.length}. Necesitas ${Math.ceil(u.quiz.length * APROBAR)} para completar la unidad.`, `💪 ${bien} of ${u.quiz.length}. You need ${Math.ceil(u.quiz.length * APROBAR)} to complete the unit.`)}
+          <button type="button" class="es-boton" data-es-repetir>${L('🔁 Repetir el quiz', '🔁 Try the quiz again')}</button>
         </div>` : ''}`;
   }
 
@@ -272,7 +289,7 @@ window.CerebritoEstudio = function crearEstudio(ctx) {
         <div class="es-barra-lector">
           <a class="es-volver" href="#/estudio/${m.id}">← ${esc(m.nombre)}</a>
           <div class="es-barra-titulo"><strong>${esc(u.titulo)}</strong><small>${esc(u.grado)}</small></div>
-          <button type="button" class="es-boton" data-es-mis-notas>📝 Mis notas</button>
+          <button type="button" class="es-boton" data-es-mis-notas>${L('📝 Mis notas', '📝 My notes')}</button>
         </div>
         <div class="es-libro ${n === 2 ? 'doble' : 'simple'}" id="es-libro">
           <article class="es-pagina izq" id="es-pag-a">${htmlPagina(hoja)}</article>
@@ -280,12 +297,12 @@ window.CerebritoEstudio = function crearEstudio(ctx) {
         </div>
         <div class="es-panel-nota" id="es-panel-nota" hidden></div>
         <div class="es-navegar">
-          <button type="button" class="es-boton" data-es-ir="-1" ${hoja === 0 ? 'disabled' : ''}>◀ Anterior</button>
-          <span class="es-num">${hoja + 1}${n === 2 && hoja + 1 < total ? `–${hoja + 2}` : ''} de ${total}</span>
+          <button type="button" class="es-boton" data-es-ir="-1" ${hoja === 0 ? 'disabled' : ''}>${L('◀ Anterior', '◀ Back')}</button>
+          <span class="es-num">${hoja + 1}${n === 2 && hoja + 1 < total ? `–${hoja + 2}` : ''} ${L('de', 'of')} ${total}</span>
           ${ultimaVista
-            ? (siguiente ? `<a class="es-boton principal" href="#/estudio/${m.id}/${siguiente.id}">Siguiente unidad ▶</a>`
-              : `<a class="es-boton principal" href="#/estudio/${m.id}">📖 Volver al índice</a>`)
-            : '<button type="button" class="es-boton principal" data-es-ir="1">Siguiente ▶</button>'}
+            ? (siguiente ? `<a class="es-boton principal" href="#/estudio/${m.id}/${siguiente.id}">${L('Siguiente unidad ▶', 'Next unit ▶')}</a>`
+              : `<a class="es-boton principal" href="#/estudio/${m.id}">${L('📖 Volver al índice', '📖 Back to contents')}</a>`)
+            : `<button type="button" class="es-boton principal" data-es-ir="1">${L('Siguiente ▶', 'Next ▶')}</button>`}
         </div>
       </div>`;
   }
@@ -349,10 +366,10 @@ window.CerebritoEstudio = function crearEstudio(ctx) {
     const texto = notas()[claveNota(m, u, i)] || '';
     panel.hidden = false;
     panel.innerHTML = `
-      <div class="es-nota-cabeza"><strong>📝 Mi nota · página ${i + 1}</strong>
-        <button type="button" class="es-icono" data-es-cerrar-nota aria-label="Cerrar la nota">✕</button></div>
-      <textarea id="es-nota-texto" rows="4" maxlength="1000" placeholder="Escribe aquí lo que quieras recordar…">${esc(texto)}</textarea>
-      <small class="es-nota-estado" id="es-nota-estado">${texto ? '✔️ Guardada en este dispositivo' : 'Es opcional: se guarda sola en este dispositivo.'}</small>`;
+      <div class="es-nota-cabeza"><strong>📝 ${L('Mi nota · página', 'My note · page')} ${i + 1}</strong>
+        <button type="button" class="es-icono" data-es-cerrar-nota aria-label="${L('Cerrar la nota', 'Close the note')}">✕</button></div>
+      <textarea id="es-nota-texto" rows="4" maxlength="1000" placeholder="${L('Escribe aquí lo que quieras recordar…', 'Write here anything you want to remember…')}">${esc(texto)}</textarea>
+      <small class="es-nota-estado" id="es-nota-estado">${texto ? L('✔️ Guardada en este dispositivo', '✔️ Saved on this device') : L('Es opcional: se guarda sola en este dispositivo.', 'It’s optional: it saves itself on this device.')}</small>`;
     const area = $('#es-nota-texto');
     area.dataset.clave = claveNota(m, u, i);
     area.focus();
@@ -367,7 +384,7 @@ window.CerebritoEstudio = function crearEstudio(ctx) {
     if (area.value.trim()) todas[area.dataset.clave] = area.value; else delete todas[area.dataset.clave];
     escribirJSON(CLAVE_NOTAS, todas);
     const estado = $('#es-nota-estado');
-    if (estado) estado.textContent = area.value.trim() ? '✔️ Guardada en este dispositivo' : 'Nota vacía (no se guarda).';
+    if (estado) estado.textContent = area.value.trim() ? L('✔️ Guardada en este dispositivo', '✔️ Saved on this device') : L('Nota vacía (no se guarda).', 'Empty note (not saved).');
     const i = Number(area.dataset.clave.split('/').pop());
     document.querySelector(`[data-es-nota="${i}"]`)?.classList.toggle('con-nota', Boolean(area.value.trim()));
   }
@@ -377,13 +394,13 @@ window.CerebritoEstudio = function crearEstudio(ctx) {
     const panel = $('#es-panel-nota');
     panel.hidden = false;
     panel.innerHTML = `
-      <div class="es-nota-cabeza"><strong>📝 Mis notas de «${esc(u.titulo)}»</strong>
-        <button type="button" class="es-icono" data-es-cerrar-nota aria-label="Cerrar">✕</button></div>
+      <div class="es-nota-cabeza"><strong>${L(`📝 Mis notas de «${esc(u.titulo)}»`, `📝 My notes for “${esc(u.titulo)}”`)}</strong>
+        <button type="button" class="es-icono" data-es-cerrar-nota aria-label="${L('Cerrar', 'Close')}">✕</button></div>
       ${lista.length ? `<ul class="es-lista-notas">${lista.map(([k, v]) => {
           const i = Number(k.split('/').pop());
-          return `<li><button type="button" class="es-ir-nota" data-es-ir-pagina="${i}">Página ${i + 1}: ${esc(u.paginas[i]?.t || '')}</button><p>${esc(v)}</p></li>`;
+          return `<li><button type="button" class="es-ir-nota" data-es-ir-pagina="${i}">${L('Página', 'Page')} ${i + 1}: ${esc(u.paginas[i]?.t || '')}</button><p>${esc(v)}</p></li>`;
         }).join('')}</ul>`
-        : '<p class="es-desc">Todavía no tienes notas. Toca 📝 en cualquier página para escribir una (es opcional).</p>'}`;
+        : `<p class="es-desc">${L('Todavía no tienes notas. Toca 📝 en cualquier página para escribir una (es opcional).', 'You don’t have any notes yet. Tap 📝 on any page to write one (it’s optional).')}</p>`}`;
     panel.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   }
 
@@ -392,7 +409,7 @@ window.CerebritoEstudio = function crearEstudio(ctx) {
     const { m, u, respuestas } = lectura;
     if (respuestas[i] !== undefined) return;
     respuestas[i] = j;
-    ctx.toast?.(j === u.quiz[i][2] ? '✅ ¡Correcto!' : '💪 Casi. La correcta está en verde.');
+    ctx.toast?.(j === u.quiz[i][2] ? L('✅ ¡Correcto!', '✅ Correct!') : L('💪 Casi. La correcta está en verde.', '💪 Almost. The right one is in green.'));
     if (respuestas.filter(r => r !== undefined).length === u.quiz.length) {
       const bien = respuestas.filter((r, k) => r === u.quiz[k][2]).length;
       const previo = progreso().unidades[`${m.id}/${u.id}`] || {};
@@ -437,7 +454,7 @@ window.CerebritoEstudio = function crearEstudio(ctx) {
     else if (d.esPalabra) ctx.abrirPalabra?.(d.esPalabra);
     else if (d.esLeer) {
       const pg = lectura.u.paginas[Number(d.esLeer)];
-      ctx.hablar?.([pg.t, ...pg.p.map(plano), pg.ej ? `Ejemplo: ${plano(pg.ej)}` : ''].join('. '), lectura.m.id === 'ingles' ? 'en-US' : 'es-ES', b);
+      ctx.hablar?.([pg.t, ...pg.p.map(plano), pg.ej ? `${L('Ejemplo', 'Example')}: ${plano(pg.ej)}` : ''].join('. '), EN || lectura.m.id === 'ingles' ? 'en-US' : 'es-ES', b);
     } else if (d.esNota) abrirNota(Number(d.esNota));
     else if (d.esCerrarNota !== undefined) cerrarNota();
     else if (d.esMisNotas !== undefined) verMisNotas();
@@ -478,8 +495,15 @@ window.CerebritoEstudio = function crearEstudio(ctx) {
     pintarLibro();
   });
 
+  // En inglés: primero se descargan los libros en inglés (mientras tanto se ve "Loading…")
+  function mostrarConIdioma(...args) {
+    if (!EN || MATERIAS === window.ESTUDIO_EN) return mostrar(...args);
+    $('#estudio').innerHTML = '<div class="loading">Loading the books<span class="dots"></span></div>';
+    return cargarIngles().then(() => mostrar(...args));
+  }
+
   return {
-    mostrar,
-    _interno: { MATERIAS, UNIDADES_GRATIS, APROBAR, plano, PLAN, paisElegido, visibles }
+    mostrar: mostrarConIdioma,
+    _interno: { get MATERIAS() { return MATERIAS; }, UNIDADES_GRATIS, APROBAR, plano, PLAN, paisElegido, visibles }
   };
 };

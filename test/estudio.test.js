@@ -53,3 +53,42 @@ describe('estudio', () => {
     });
   }
 });
+
+describe('estudio en inglés', () => {
+  vm.runInContext(fs.readFileSync(new URL('../public/js/estudio-en.js', import.meta.url), 'utf8'), ctx);
+  const EN = ctx.window.ESTUDIO_EN;
+  // Libros que se traducen tal cual (los otros dos se reemplazan: Lengua → English, Inglés → Spanish)
+  const TRADUCIDOS = ['matematicas', 'naturales', 'mundo', 'mi-pais-do'];
+
+  test('mismos libros traducidos y los dos libros nuevos', () => {
+    assert.deepEqual(Array.from(EN, m => m.id), ['matematicas', 'english', 'naturales', 'mundo', 'mi-pais-do', 'spanish']);
+    for (const id of TRADUCIDOS) {
+      const es = MATERIAS.find(m => m.id === id), en = EN.find(m => m.id === id);
+      assert.deepEqual(Array.from(en.unidades, u => u.id), Array.from(es.unidades, u => u.id), `${id}: mismas unidades (el avance se comparte)`);
+      en.unidades.forEach((u, k) => {
+        assert.equal(u.paginas.length, es.unidades[k].paginas.length, `${id}/${u.id}: páginas`);
+        assert.equal(u.quiz.length, es.unidades[k].quiz.length, `${id}/${u.id}: preguntas`);
+        assert.equal(u.nivel, es.unidades[k].nivel, `${id}/${u.id}: nivel`);
+      });
+    }
+    assert.equal(EN.find(m => m.pais === 'DO').paisNombre, 'Dominican Republic');
+  });
+
+  test('cada unidad en inglés está completa', () => {
+    for (const m of EN) for (const u of m.unidades) {
+      assert.ok(u.titulo && u.grado && ['primaria', 'secundaria'].includes(u.nivel), `${m.id}/${u.id}`);
+      assert.ok(u.paginas.length >= 3 && u.paginas.every(p => p.t && p.d && p.p.length), `${m.id}/${u.id}: páginas`);
+      assert.equal(u.quiz.length, 4, `${m.id}/${u.id}: 4 preguntas`);
+      for (const [q, ops, ok] of u.quiz) assert.ok(q && ops.length >= 2 && ok >= 0 && ok < ops.length, `${m.id}/${u.id}: «${q}»`);
+      for (const p of u.paginas) for (const t of [...p.p, p.ej || '']) {
+        for (const x of t.matchAll(MARCA)) assert.match(x[2] || x[1], /^[A-Za-z][A-Za-z' -]*$/, `${m.id}/${u.id}: palabra «${x[0]}»`);
+      }
+    }
+  });
+
+  test('los libros universales en inglés no hablan de un solo país', () => {
+    for (const m of EN.filter(x => !x.pais)) for (const u of m.unidades) {
+      assert.ok(!/Taíno|Duarte|Restoration|Dominican Republic/.test(JSON.stringify(u)), `${m.id}/${u.id} parece de un solo país`);
+    }
+  });
+});

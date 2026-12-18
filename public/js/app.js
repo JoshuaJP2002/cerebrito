@@ -864,7 +864,7 @@
   }
 
   // Secciones que todavía no están traducidas: en inglés se muestran en español con un aviso
-  const SOLO_ESPANOL = ['estudio'];
+  const SOLO_ESPANOL = [];            // ¡todo Cerebrito ya está en inglés!
   function avisoSoloEspanol(v) {
     if (!EN || !SOLO_ESPANOL.includes(v)) return;
     const seccion = $(`#view-${v}`);
