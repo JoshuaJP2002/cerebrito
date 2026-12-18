@@ -1,7 +1,7 @@
 /* =========================================================
    Cerebrito — Study in English (the same bookshelf as estudio-datos.js, in English)
    Only downloaded when the page is in English (estudio.js loads it).
-   - Math, Science, World History & Geography and My Country: the same units, in English.
+   - Math, Science and World History & Geography: the same units, in English.
    - "English Language Arts" replaces "Lengua Española" (grammar of English).
    - "Spanish" replaces "Inglés" (Spanish for English speakers).
    Page: { t: title, d: picture (emojis), p: [paragraphs], ej: highlighted example }
@@ -495,104 +495,6 @@ window.ESTUDIO_EN.push(
 );
 
 window.ESTUDIO_EN.push(
-  {
-    id: 'mi-pais-do',
-    pais: 'DO',
-    paisNombre: 'Dominican Republic',
-    bandera: '🇩🇴',
-    nombre: 'My Country: Dominican Republic',
-    corto: 'My Country',
-    emoji: '🇩🇴',
-    color: 11,
-    desc: 'Geography, national symbols, the Taíno, Independence, culture and the Restoration.',
-    unidades: [
-      {
-        id: 'republica-dominicana',
-        titulo: 'My country: the Dominican Republic',
-        nivel: 'primaria',
-        grado: 'Grades 2 to 4',
-        paginas: [
-          { t: 'Our island', d: '🏝️', p: ['The Dominican Republic is in the Caribbean Sea and covers the eastern part of the island of Hispaniola. The western part is Haiti.', 'Its capital is Santo Domingo, the oldest city founded by Europeans in the Americas that is still lived in.'], ej: 'To the north: the Atlantic Ocean · To the south: the Caribbean Sea' },
-          { t: 'Provinces and regions', d: '🗺️', p: ['The country is divided into 31 provinces and the National District.', 'They are grouped into three big regions: the North or Cibao, the South and the East. In the Cibao is Pico Duarte, the highest mountain in the Caribbean.'], ej: 'Cibao: Santiago, La Vega · South: Barahona, Azua · East: La Romana, La Altagracia' },
-          { t: 'The national symbols', d: '🇩🇴', p: ['The national {symbols|symbol} are the Flag, the Coat of Arms and the National Anthem.', 'The flag has a white cross and four blue and red squares, with the coat of arms in the center. The anthem has lyrics by Emilio Prud’Homme and music by José Reyes.'], ej: 'National motto: “Dios, Patria, Libertad” (God, Homeland, Liberty)' }
-        ],
-        quiz: [
-          ['What is the capital of the Dominican Republic?', ['Santiago', 'Santo Domingo', 'La Vega'], 1],
-          ['Which country shares the island with the Dominican Republic?', ['Cuba', 'Haiti', 'Puerto Rico'], 1],
-          ['How many provinces does the country have, besides the National District?', ['31', '25', '40'], 0],
-          ['What is the national motto?', ['God, Homeland, Liberty', 'Peace and Work', 'Unity and Strength'], 0]
-        ]
-      },
-      {
-        id: 'tainos',
-        titulo: 'The Taíno people',
-        nivel: 'primaria',
-        grado: 'Grades 3 and 4',
-        paginas: [
-          { t: 'The first inhabitants', d: '🛶', p: ['Long before Europeans arrived, the island was home to the Taíno people, who came by canoe from South America.', 'They called the island Quisqueya, Haití or Bohío.'], ej: 'The Taíno arrived sailing from island to island across the Caribbean.' },
-          { t: 'The chiefdoms', d: '👑', p: ['The island was divided into five territories called chiefdoms (cacicazgos), each one ruled by a chief, or cacique.', 'Marién (Guacanagarix), Maguá (Guarionex), Maguana (Caonabo), Jaragua (Bohechío and later Anacaona) and Higüey (Cayacoa).'], ej: 'Anacaona was a female chief famous for her intelligence and her poems, called areítos.' },
-          { t: 'Their way of life', d: '🌽🏠', p: ['They lived in houses called bohíos, and the chief lived in a bigger one, the caney. They grew cassava, corn and sweet potato in fields called conucos.', 'From cassava they made casabe bread, which Dominicans still eat. They also gave us words like {hammock}, hurricane, barbecue and canoe.'], ej: 'Taíno words we use today: hammock · hurricane · barbecue · canoe · tobacco' }
-        ],
-        quiz: [
-          ['Where did the Taíno come from?', ['Europe', 'South America', 'Africa'], 1],
-          ['Into how many chiefdoms was the island divided?', ['Three', 'Five', 'Ten'], 1],
-          ['What food did they make from cassava?', ['Wheat bread', 'Casabe', 'Rice'], 1],
-          ['Which word comes from the Taíno language?', ['Hammock', 'Television', 'School'], 0]
-        ]
-      },
-      {
-        id: 'independencia',
-        titulo: 'Dominican Independence',
-        nivel: 'primaria',
-        grado: 'Grades 5 and 6',
-        paginas: [
-          { t: 'Before Independence', d: '📜', p: ['From 1822, the eastern part of the island was governed by Haiti. Many Dominicans wanted a nation of their own, with their own language and customs.'], ej: 'That period lasted 22 years: from 1822 to 1844.' },
-          { t: 'La Trinitaria', d: '🤝', p: ['On July 16, 1838, Juan Pablo Duarte and other young people founded a secret society called La Trinitaria.', 'Its goal was to create a free and independent republic called the Dominican Republic.'], ej: 'Trinitarian motto: “Dios, Patria y Libertad” (God, Homeland and Liberty)' },
-          { t: 'February 27, 1844', d: '🇩🇴🎉', p: ['On the night of February 27, 1844, at the Puerta de la Misericordia, Ramón Matías Mella fired the famous trabucazo (a blunderbuss shot). Then, at the Puerta del Conde, {independence} was declared and the flag was raised.', 'Duarte, Sánchez and Mella are the Founding Fathers of the nation.'], ej: 'Every February 27 Dominicans celebrate National Independence Day.' }
-        ],
-        quiz: [
-          ['On what day was Independence declared?', ['February 27, 1844', 'August 16, 1863', 'October 12, 1492'], 0],
-          ['Who founded La Trinitaria?', ['Juan Pablo Duarte', 'Christopher Columbus', 'Gregorio Luperón'], 0],
-          ['Who are the Founding Fathers?', ['Duarte, Sánchez and Mella', 'Columbus, Ovando and Bobadilla', 'Luperón, Santana and Báez'], 0],
-          ['Who fired the trabucazo?', ['Mella', 'Duarte', 'Sánchez'], 0]
-        ]
-      },
-      {
-        id: 'cultura-dominicana',
-        titulo: 'Our culture',
-        nivel: 'primaria',
-        grado: 'Grades 5 and 6',
-        paginas: [
-          { t: 'A mix of roots', d: '🎨', p: ['Dominican culture is a mix of Taíno, Spanish and African roots. You can see it in the music, the food, the words and the festivals.'], ej: 'Taíno: casabe and hammocks · Spanish: the language · African: drums and rhythms' },
-          { t: 'Merengue and bachata', d: '🪗🎸', p: ['{Merengue} is the national dance. It is played with an accordion, a güira and a tambora drum.', 'Bachata was born in the neighborhoods and countryside, and today it is danced all over the world.', 'UNESCO declared both part of the Intangible Cultural Heritage of Humanity: merengue in 2016 and bachata in 2019.'], ej: 'Typical instruments: accordion 🪗 · güira · tambora 🥁' },
-          { t: 'Flavors and festivals', d: '🍛⚾🎭', p: ['The typical lunch is called “la bandera” (the flag): rice, beans and meat. People also eat sancocho stew, mangú and casabe.', 'In February there is Carnival, with characters like the diablo cojuelo (the limping devil). And baseball is the favorite sport: many Dominicans have shone in the Major Leagues.'], ej: '“La bandera”: rice 🍚 + beans 🫘 + meat 🍗' }
-        ],
-        quiz: [
-          ['What is the Dominican national dance?', ['Salsa', 'Merengue', 'Tango'], 1],
-          ['What is in “la bandera”?', ['Rice, beans and meat', 'Bread and cheese', 'Fish and chips'], 0],
-          ['Which character appears at Carnival?', ['The diablo cojuelo', 'Santa Claus', 'The Easter Bunny'], 0],
-          ['Which instruments are used in merengue?', ['Violin and piano', 'Accordion, güira and tambora', 'Bagpipes and flute'], 1]
-        ]
-      },
-      {
-        id: 'restauracion',
-        titulo: 'The War of Restoration',
-        nivel: 'secundaria',
-        grado: 'Grades 7 and 8',
-        paginas: [
-          { t: 'The annexation to Spain', d: '⚓', p: ['In 1861, President Pedro Santana handed the country over to Spain. This is called {annexation}: the Dominican Republic stopped being independent.', 'Many Dominicans felt betrayed and began to organize.'], ej: '1861: the Republic becomes a Spanish colony again.' },
-          { t: 'The Cry of Capotillo', d: '🔥', p: ['On August 16, 1863, a group of patriots raised the Dominican flag on the hill of Capotillo, near Dajabón. That was the start of the War of Restoration.', 'Dominicans used guerrilla warfare: quick attacks that took advantage of how well they knew the land.'], ej: 'Every August 16 Dominicans celebrate Restoration Day.' },
-          { t: 'The Republic is restored', d: '🏅', p: ['After two years of fighting and many losses from war and disease, the Spanish troops left in 1865.', 'Among the heroes of the Restoration are Gregorio Luperón, Santiago Rodríguez, Gaspar Polanco and José María Cabral.'], ej: '“Restore” means to get back: Dominicans got back their independence.' }
-        ],
-        quiz: [
-          ['What was the annexation of 1861?', ['Joining the country to Spain', 'Haiti’s independence', 'An election'], 0],
-          ['On what day did the War of Restoration begin?', ['February 27, 1844', 'August 16, 1863', 'March 19, 1844'], 1],
-          ['In what year did the Spanish troops leave?', ['1865', '1844', '1900'], 0],
-          ['Who is a hero of the Restoration?', ['Gregorio Luperón', 'Pedro Santana', 'Christopher Columbus'], 0]
-        ]
-      }
-    ]
-  },
   {
     id: 'spanish',
     nombre: 'Spanish',

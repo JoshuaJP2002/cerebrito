@@ -11,14 +11,10 @@ const MATERIAS = [...ctx.window.ESTUDIO];
 const MARCA = /\{([^}|]+)(?:\|([^}]+))?\}/g;
 
 describe('estudio', () => {
-  test('materias universales + un libro «Mi País» por país', () => {
+  test('materias con ids únicos y sin libro «Mi País»', () => {
     assert.equal(new Set(MATERIAS.map(m => m.id)).size, MATERIAS.length, 'ids únicos');
-    const universales = MATERIAS.filter(m => !m.pais);
-    const paises = MATERIAS.filter(m => m.pais);
-    assert.ok(universales.length >= 5, 'al menos 5 materias para todos los países');
-    assert.ok(paises.some(m => m.pais === 'DO'), 'existe el libro de República Dominicana');
-    assert.equal(new Set(paises.map(m => m.pais)).size, paises.length, 'un solo libro por país');
-    for (const m of paises) assert.ok(/^[A-Z]{2}$/.test(m.pais) && m.paisNombre && m.bandera, `datos del país: ${m.id}`);
+    assert.ok(MATERIAS.length >= 5, 'al menos 5 materias');
+    assert.ok(!MATERIAS.some(m => m.pais || m.id === 'mi-pais-do'), 'el libro «Mi País» se quitó');
   });
 
   test('los libros universales no hablan de un solo país en sus unidades', () => {
@@ -58,10 +54,10 @@ describe('estudio en inglés', () => {
   vm.runInContext(fs.readFileSync(new URL('../public/js/estudio-en.js', import.meta.url), 'utf8'), ctx);
   const EN = ctx.window.ESTUDIO_EN;
   // Libros que se traducen tal cual (los otros dos se reemplazan: Lengua → English, Inglés → Spanish)
-  const TRADUCIDOS = ['matematicas', 'naturales', 'mundo', 'mi-pais-do'];
+  const TRADUCIDOS = ['matematicas', 'naturales', 'mundo'];
 
   test('mismos libros traducidos y los dos libros nuevos', () => {
-    assert.deepEqual(Array.from(EN, m => m.id), ['matematicas', 'english', 'naturales', 'mundo', 'mi-pais-do', 'spanish']);
+    assert.deepEqual(Array.from(EN, m => m.id), ['matematicas', 'english', 'naturales', 'mundo', 'spanish']);
     for (const id of TRADUCIDOS) {
       const es = MATERIAS.find(m => m.id === id), en = EN.find(m => m.id === id);
       assert.deepEqual(Array.from(en.unidades, u => u.id), Array.from(es.unidades, u => u.id), `${id}: mismas unidades (el avance se comparte)`);
@@ -71,7 +67,6 @@ describe('estudio en inglés', () => {
         assert.equal(u.nivel, es.unidades[k].nivel, `${id}/${u.id}: nivel`);
       });
     }
-    assert.equal(EN.find(m => m.pais === 'DO').paisNombre, 'Dominican Republic');
   });
 
   test('cada unidad en inglés está completa', () => {

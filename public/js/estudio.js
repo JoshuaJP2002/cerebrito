@@ -29,25 +29,8 @@ window.CerebritoEstudio = function crearEstudio(ctx) {
   const NIVELES = EN
     ? { primaria: '🎒 Elementary school', secundaria: '🎓 Middle and high school' }
     : { primaria: '🎒 Primaria', secundaria: '🎓 Secundaria' };
-  const CLAVE_PAIS = 'cerebrito:pais';
-  const PAIS_POR_DEFECTO = 'DO';
-
-  // ---------- «Mi País»: un libro por país; se muestra el del país de la persona ----------
-  const librosPais = () => MATERIAS.filter(m => m.pais);
-  // Se adivina por el idioma del dispositivo (es-DO, es-MX…) y la persona lo puede cambiar
-  function paisDetectado() {
-    for (const idioma of navigator.languages || [navigator.language || '']) {
-      const region = String(idioma).split('-')[1]?.toUpperCase();
-      if (region && librosPais().some(m => m.pais === region)) return region;
-    }
-    return PAIS_POR_DEFECTO;
-  }
-  function paisElegido() {
-    let guardado = '';
-    try { guardado = localStorage.getItem(CLAVE_PAIS) || ''; } catch { /* nada */ }
-    return librosPais().some(m => m.pais === guardado) ? guardado : paisDetectado();
-  }
-  const visibles = () => MATERIAS.filter(m => !m.pais || m.pais === paisElegido());
+  // Todas las materias se ven en todos los países (el libro «Mi País» se quitó en diciembre de 2026)
+  const visibles = () => MATERIAS;
 
   // Igual que juegos y cuentos: Premium vendrá de las cuentas; en tu computadora todo está abierto.
   const EN_MI_COMPU = ['localhost', '127.0.0.1', '[::1]'].includes(globalThis.location?.hostname);
@@ -129,13 +112,6 @@ window.CerebritoEstudio = function crearEstudio(ctx) {
           return `<a class="es-materia" href="#/estudio/${m.id}"><span aria-hidden="true">${esc(m.emoji)}</span>
             <span><strong>${esc(m.nombre)}</strong><small>${esc(m.desc)}</small></span><em>${a.pct} %</em></a>`;
         }).join('')}
-      </div>
-      <div class="es-pais">
-        <label for="es-pais-elegir">${L('🌎 Libro de «Mi País»:', '🌎 “My Country” book:')}</label>
-        <select id="es-pais-elegir">
-          ${librosPais().map(m => `<option value="${m.pais}" ${m.pais === paisElegido() ? 'selected' : ''}>${m.bandera} ${esc(m.paisNombre)}</option>`).join('')}
-          <option disabled>${L('🌎 Más países muy pronto…', '🌎 More countries coming soon…')}</option>
-        </select>
       </div>
       <p class="es-nota-pie">${L('🎒 Primaria y 🎓 secundaria · Las 3 primeras unidades de cada materia son gratis.', '🎒 Elementary and 🎓 middle and high school · The first 3 units of every subject are free.')}</p>`;
     pintarBarras();
@@ -467,12 +443,6 @@ window.CerebritoEstudio = function crearEstudio(ctx) {
     else if (d.esRepetir !== undefined) { lectura.respuestas = []; pintarQuiz(); }
   });
 
-  document.addEventListener('change', e => {
-    if (e.target.id !== 'es-pais-elegir') return;
-    try { localStorage.setItem(CLAVE_PAIS, e.target.value); } catch { /* nada */ }
-    mostrarEstante();
-  });
-
   document.addEventListener('input', e => {
     if (e.target.id !== 'es-nota-texto') return;
     clearTimeout(temporizadorNota);
@@ -504,6 +474,6 @@ window.CerebritoEstudio = function crearEstudio(ctx) {
 
   return {
     mostrar: mostrarConIdioma,
-    _interno: { get MATERIAS() { return MATERIAS; }, UNIDADES_GRATIS, APROBAR, plano, PLAN, paisElegido, visibles }
+    _interno: { get MATERIAS() { return MATERIAS; }, UNIDADES_GRATIS, APROBAR, plano, PLAN, visibles }
   };
 };

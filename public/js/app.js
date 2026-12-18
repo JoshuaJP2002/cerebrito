@@ -20,20 +20,10 @@
   const VOZ = EN ? 'en-US' : 'es-ES';           // voz para leer palabras y definiciones
   IDIOMA.aplicar();                             // textos del HTML en inglés (data-en)
 
-  // El diccionario de inglés traduce al español; el de español, al inglés
-  const LANGS = EN ? {
-    es: { nombre: 'Spanish',    bandera: '🇪🇸', voz: 'es-MX' },
-    fr: { nombre: 'French',     bandera: '🇫🇷', voz: 'fr-FR' },
-    pt: { nombre: 'Portuguese', bandera: '🇧🇷', voz: 'pt-BR' },
-    it: { nombre: 'Italian',    bandera: '🇮🇹', voz: 'it-IT' },
-    de: { nombre: 'German',     bandera: '🇩🇪', voz: 'de-DE' }
-  } : {
-    en: { nombre: 'Inglés',    bandera: '🇬🇧', voz: 'en-US' },
-    fr: { nombre: 'Francés',   bandera: '🇫🇷', voz: 'fr-FR' },
-    pt: { nombre: 'Portugués', bandera: '🇧🇷', voz: 'pt-BR' },
-    it: { nombre: 'Italiano',  bandera: '🇮🇹', voz: 'it-IT' },
-    de: { nombre: 'Alemán',    bandera: '🇩🇪', voz: 'de-DE' }
-  };
+  // Traducción automática al otro idioma de Cerebrito: el diccionario de español traduce al inglés y el de inglés al español
+  const TRAD = EN
+    ? { code: 'es', nombre: 'Spanish', bandera: '🇪🇸', voz: 'es-MX' }
+    : { code: 'en', nombre: 'Inglés', bandera: '🇬🇧', voz: 'en-US' };
   // Favoritos, recientes e idiomas de traducción se guardan aparte para cada diccionario
   const K = clave => (EN ? `${clave}-en` : clave);
   // Todas las peticiones del diccionario llevan el idioma (?lang=en)
@@ -87,7 +77,6 @@
     ia: false,
     total: LOCAL_WORDS.length,
     level: store.get('nivel', 'both'),              // kids | adults | both
-    langs: store.get(K('idiomas'), EN ? ['es', 'fr', 'pt'] : ['en', 'fr', 'pt']).filter(c => LANGS[c]),
     favs: favsGuardados,
     recent: store.get(K('recientes'), []),
     explore: { letra: 'Todas', pagina: 1, paginas: 1, palabras: [], letras: [] },
@@ -98,7 +87,7 @@
 
   const els = {
     form: $('#search-form'), input: $('#search-input'), sugg: $('#suggestions'),
-    levels: $('#levels'), langs: $('#langs'), recent: $('#recent'), random: $('#random-btn'),
+    levels: $('#levels'), recent: $('#recent'), random: $('#random-btn'),
     result: $('#result'), alphabet: $('#alphabet'), exploreGrid: $('#explore-grid'),
     exploreMore: $('#explore-more'), favGrid: $('#fav-grid'), count: $('#word-count'),
     toast: $('#toast'), modeBadge: $('#mode-badge'),
@@ -334,7 +323,7 @@
     const key = norm(q);
     if (onlineCache.has(key)) return onlineCache.get(key);
     try {
-      const pairs = await Promise.all(Object.keys(LANGS).map(async code => {
+      const pairs = await Promise.all([TRAD.code].map(async code => {
         const url = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(q)}&langpair=${IDIOMA.actual}|${code}`;
         const res = await fetch(url);
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -370,12 +359,7 @@
     });
   }
 
-  function renderLangs() {
-    els.langs.innerHTML = Object.entries(LANGS).map(([code, l]) => {
-      const on = state.langs.includes(code);
-      return `<button type="button" class="chip ${on ? 'on' : ''}" data-lang-toggle="${code}" aria-pressed="${on}">${l.bandera} ${l.nombre}</button>`;
-    }).join('');
-  }
+
 
   function renderRecent() {
     els.recent.innerHTML = state.recent.length
@@ -438,20 +422,18 @@
   }
 
   function translationsBlock(trad) {
-    const items = state.langs.map(code => {
-      const l = LANGS[code];
-      const t = (trad && trad[code]) || '—';
-      return `
-        <li>
-          <span class="flag" aria-hidden="true">${l.bandera}</span>
+    const t = (trad && trad[TRAD.code]) || '—';
+    return `
+      <section class="translations"><h3>${L('🌍 Traducción', '🌍 Translation')}</h3>
+        <ul class="trans-list"><li>
+          <span class="flag" aria-hidden="true">${TRAD.bandera}</span>
           <span class="trans-text">
-            <span class="lang">${l.nombre}</span>
-            <strong lang="${code}">${esc(t)}</strong>
+            <span class="lang">${TRAD.nombre}</span>
+            <strong lang="${TRAD.code}">${esc(t)}</strong>
           </span>
-          <button class="icon-btn small" data-speak="${esc(t)}" data-lang="${l.voz}" aria-label="${L('Escuchar en', 'Listen in')} ${l.nombre}">🔊</button>
-        </li>`;
-    }).join('');
-    return `<section class="translations"><h3>${L('🌍 Traducciones', '🌍 Translations')}</h3><ul class="trans-list">${items}</ul></section>`;
+          <button class="icon-btn small" data-speak="${esc(t)}" data-lang="${TRAD.voz}" aria-label="${L('Escuchar en', 'Listen in')} ${TRAD.nombre}">🔊</button>
+        </li></ul>
+      </section>`;
   }
 
   // "papa" y "papá" son palabras distintas: se avisa y se puede pasar a la otra
@@ -1067,7 +1049,7 @@
       if (anterior) { ventanaPalabra = null; abrirPalabra(anterior); }
       return;
     }
-    const t = e.target.closest('[data-word],[data-forzar],[data-copy],[data-speak],[data-fav],[data-share],[data-lang-toggle],[data-level],[data-letter]');
+    const t = e.target.closest('[data-word],[data-forzar],[data-copy],[data-speak],[data-fav],[data-share],[data-level],[data-letter]');
     if (!t) return;
     const d = t.dataset;
     const enVentana = Boolean(t.closest('#ventana-palabra'));
@@ -1112,17 +1094,6 @@
       if (navigator.clipboard) {
         navigator.clipboard.writeText(url).then(() => toast(L('Enlace copiado 🔗', 'Link copied 🔗')), () => toast(url));
       } else toast(url);
-    } else if (d.langToggle !== undefined) {
-      const code = d.langToggle;
-      if (state.langs.includes(code)) {
-        if (state.langs.length === 1) return toast(L('Elige al menos un idioma 🌍', 'Choose at least one language 🌍'));
-        state.langs = state.langs.filter(l => l !== code);
-      } else {
-        state.langs = Object.keys(LANGS).filter(l => l === code || state.langs.includes(l));
-      }
-      store.set(K('idiomas'), state.langs);
-      renderLangs();
-      renderResult();
     } else if (d.level !== undefined) {
       state.level = d.level;
       store.set('nivel', state.level);
@@ -1186,7 +1157,6 @@
 
   (async () => {
     renderLevels();
-    renderLangs();
     renderRecent();
     // La cuenta (y el avance del perfil) se revisan antes de mostrar la primera sección
     await Promise.all([Fuente.detectar(), cuenta?.iniciar()]);
