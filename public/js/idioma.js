@@ -24,7 +24,7 @@
   const en = actual === 'en';
   document.documentElement.lang = actual;
 
-  const ATRIBUTOS = ['placeholder', 'aria-label', 'title'];
+  const ATRIBUTOS = ['placeholder', 'aria-label', 'title', 'href'];
 
   /** Pone los textos en inglés del HTML (data-en…). En español no hace nada: ya están escritos. */
   function aplicar(raiz = document) {

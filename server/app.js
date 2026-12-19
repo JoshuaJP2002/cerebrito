@@ -277,7 +277,7 @@ export function crearApp({
   app.use('/banderas', express.static(CARPETA_BANDERAS, { maxAge: '30d', immutable: true }));
 
   // Frontend
-  app.use(express.static(CARPETA_PUBLICA));
+  app.use(express.static(CARPETA_PUBLICA, { extensions: ['html'] }));   // /privacidad → privacidad.html
 
   // Errores inesperados
   app.use((err, req, res, next) => {

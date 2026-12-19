@@ -321,7 +321,7 @@ window.CerebritoCuenta = function crearCuenta(ctx) {
           <small>${L('Como invitado puedes usar el diccionario y los países. Tu avance se guarda solo en este dispositivo.', 'As a guest you can use the dictionary and the countries. Your progress is saved only on this device.')}</small>
         </div>
       </div>
-      <p class="ct-privacidad">${L('🔒 Tu contraseña se guarda cifrada y nunca la vemos. No pedimos datos de los niños.', '🔒 Your password is stored encrypted and we never see it. We don’t ask for any data about children.')}</p>`;
+      <p class="ct-privacidad">${L('🔒 Tu contraseña se guarda cifrada y nunca la vemos. No pedimos datos de los niños.', '🔒 Your password is stored encrypted and we never see it. We don’t ask for any data about children.')} <a href="${L('/privacidad', '/privacy')}">${L('Política de privacidad', 'Privacy policy')}</a></p>`;
   }
 
   function htmlPerfiles() {
