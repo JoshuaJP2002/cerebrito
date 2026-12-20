@@ -399,10 +399,10 @@ window.CerebritoCuenta = function crearCuenta(ctx) {
           <div><dt>${L('Entra con', 'Signs in with')}</dt><dd>${[u.conGoogle ? 'Google' : '', u.conContrasena ? L('contraseña', 'password') : ''].filter(Boolean).join(L(' y ', ' and '))}</dd></div>
         </dl>
         <div class="ct-acciones">
-          <button type="button" class="btn-soft" data-ct-accion="contrasena">🔑 ${u.conContrasena ? L('Cambiar contraseña', 'Change password') : L('Crear una contraseña', 'Create a password')}</button>
-          <button type="button" class="btn-soft" data-ct-accion="salir">🚪 ${L('Cerrar sesión', 'Sign out')}</button>
-          <button type="button" class="btn-soft" data-ct-accion="salir-todos">📱 ${L('Cerrar sesión en todos los dispositivos', 'Sign out on all devices')}</button>
           <button type="button" class="btn-soft peligro" data-ct-accion="borrar">🗑️ ${L('Borrar mi cuenta', 'Delete my account')}</button>
+          <button type="button" class="btn-soft" data-ct-accion="contrasena">🔑 ${u.conContrasena ? L('Cambiar contraseña', 'Change password') : L('Crear una contraseña', 'Create a password')}</button>
+          <button type="button" class="btn-soft" data-ct-accion="salir-todos">📱 ${L('Cerrar sesión en todos los dispositivos', 'Sign out on all devices')}</button>
+          <button type="button" class="btn-primary ct-salir" data-ct-accion="salir">🚪 ${L('Cerrar sesión', 'Sign out')}</button>
         </div>
         <div id="ct-panel-accion"></div>
       </div>`;

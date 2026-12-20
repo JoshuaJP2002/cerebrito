@@ -128,3 +128,6 @@ html[data-tema="noche"] .ct-privacidad { color: #C9C3E6; }
 }
 .ct-cerrar:hover { background: #E6E0FA; }
 .ct-invitado button.ct-enlace { font-size: 1rem; }
+
+/* «Cerrar sesión»: al final, en su propia fila, más grande y de otro color para no confundirlo */
+.ct-acciones .ct-salir { flex: 1 1 100%; min-height: 3.1rem; margin-top: .35rem; font-size: 1.05rem; }
