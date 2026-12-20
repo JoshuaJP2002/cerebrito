@@ -681,8 +681,9 @@ window.CerebritoJuegos = function crearJuegos({ $, esc, getJSON, estado, palabra
         <span class="jg-etiqueta premium">🔒 Premium</span>
         <h2>${j.emoji} ${esc(j.nombre)}${seccion ? ` · ${esc(seccion.nombre)}` : ''}</h2>
         <p>${EN
-          ? `${seccion ? `The <strong>${esc(seccion.nombre)}</strong> section` : 'This game'} is part of <strong>Cerebrito Premium</strong>, which will be available very soon.`
-          : `${seccion ? `La sección <strong>${esc(seccion.nombre)}</strong>` : 'Este juego'} es parte de <strong>Cerebrito Premium</strong>, que muy pronto estará disponible.`}</p>
+          ? `${seccion ? `The <strong>${esc(seccion.nombre)}</strong> section` : 'This game'} is part of <strong>Cerebrito Premium</strong>.`
+          : `${seccion ? `La sección <strong>${esc(seccion.nombre)}</strong>` : 'Este juego'} es parte de <strong>Cerebrito Premium</strong>.`}</p>
+        <a class="btn-primary boton-premium" href="#/premium">${L('⭐ Ver Cerebrito Premium', '⭐ See Cerebrito Premium')}</a>
         <p class="muted">${L('¿Eres niño o niña? Pídele ayuda a un adulto para desbloquearlo.', 'Are you a kid? Ask an adult for help to unlock it.')}</p>
         ${seccion ? `<button type="button" class="btn-primary" data-camino="${j.id}">${L('🗺️ Volver al camino', '🗺️ Back to the path')}</button>`
           : `<button type="button" class="btn-primary" data-accion="volver">${L('← Volver a los juegos', '← Back to the games')}</button>`}

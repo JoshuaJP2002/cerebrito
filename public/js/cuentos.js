@@ -136,7 +136,7 @@ window.CerebritoCuentos = function crearCuentos(ctx) {
       ${lista.length ? '' : `<p class="empty">${L('No hay cuentos con estos filtros todavía.', 'There are no stories with these filters yet.')}</p>`}
       ${estante(lista.filter(h => !h.premium), L('📚 Cuentos gratis', '📚 Free stories'), progreso)}
       ${estante(lista.filter(h => h.premium), L('⭐ Cuentos Premium', '⭐ Premium stories'), progreso,
-        PLAN.premium ? '' : L('Nuevas historias cada mes con Cerebrito Premium, muy pronto.', 'New stories every month with Cerebrito Premium, coming soon.'))}
+        PLAN.premium ? '' : L('Desbloquea todos los cuentos con <a href="#/premium">Cerebrito Premium</a>.', 'Unlock every story with <a href="#/premium">Cerebrito Premium</a>.'))}
       <p class="cu-nota">${L('📜 Los cuentos clásicos son de dominio público y están contados con palabras de Cerebrito. Las historias originales son de Cerebrito.', '📜 The classic tales are in the public domain and are told in Cerebrito’s own words. The original stories are by Cerebrito.')}</p>`;
   }
 
@@ -171,7 +171,8 @@ window.CerebritoCuentos = function crearCuentos(ctx) {
           <span class="jg-etiqueta premium">🔒 Premium</span>
           <h2>${esc(h.titulo)}</h2>
           <p class="cu-texto">${esc(h.resumen)}</p>
-          <p>${L('Este cuento es parte de <strong>Cerebrito Premium</strong>, que muy pronto estará disponible.', 'This story is part of <strong>Cerebrito Premium</strong>, which will be available very soon.')}</p>
+          <p>${L('Este cuento es parte de <strong>Cerebrito Premium</strong>.', 'This story is part of <strong>Cerebrito Premium</strong>.')}</p>
+          <a class="btn-primary boton-premium" href="#/premium">${L('⭐ Ver Cerebrito Premium', '⭐ See Cerebrito Premium')}</a>
           <p class="cu-ayuda">${L('¿Eres niño o niña? Pídele ayuda a un adulto para desbloquearlo.', 'Are you a kid? Ask an adult for help to unlock it.')}</p>
           <a class="cu-flecha principal" href="#/cuentos">${L('📚 Ver los cuentos gratis', '📚 See the free stories')}</a>
         </article>

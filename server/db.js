@@ -4,6 +4,7 @@
 import { createClient } from '@libsql/client';
 import { normalizar, exacta } from './utils.js';
 import { ESQUEMA_CUENTAS } from './cuentas.js';
+import { ESQUEMA_PAGOS } from './pagos.js';
 
 const ESQUEMA_PALABRAS = `
   CREATE TABLE IF NOT EXISTS palabras (
@@ -136,6 +137,7 @@ export async function abrirBaseDeDatos({ url = 'file:cerebrito.db', authToken } 
   await prepararPalabras(cliente);
   await cliente.executeMultiple(ESQUEMA_PAISES);
   await cliente.executeMultiple(ESQUEMA_CUENTAS);        // usuarios, sesiones, perfiles y avance
+  await cliente.executeMultiple(ESQUEMA_PAGOS);          // suscripciones Premium (Paddle)
 
   const base = construir(cliente);
   const otros = new Map();

@@ -20,7 +20,7 @@ window.CerebritoCuenta = function crearCuenta(ctx) {
   const K_DESTINO = 'cerebrito:destino';      // sección a la que quería ir antes de iniciar sesión
   const K_BIENVENIDA = 'cerebrito:bienvenida-vista';
   // Lo que un invitado puede usar: el diccionario (buscar y explorar) y los países
-  const LIBRES = ['inicio', 'explorar', 'paises', 'pais', 'cuenta'];
+  const LIBRES = ['inicio', 'explorar', 'paises', 'pais', 'cuenta', 'premium'];   // Premium: cualquiera puede ver los precios
   const NOMBRES = EN
     ? { juegos: '🎮 Games', estudio: '📚 Study', cuentos: '📖 Stories', favoritos: '💖 Favorites' }
     : { juegos: '🎮 Juegos', estudio: '📚 Estudio', cuentos: '📖 Cuentos', favoritos: '💖 Favoritos' };
@@ -378,6 +378,22 @@ window.CerebritoCuenta = function crearCuenta(ctx) {
       </form>`;
   }
 
+  // Plan: gestionar la suscripción (Premium) o ver Premium (gratis)
+  function htmlPlan(u) {
+    const s = u.suscripcion;
+    if (u.premium && s?.gestionable) {
+      const aviso = s.estado === 'past_due'
+        ? L('⚠️ No pudimos cobrar la renovación. Revisa tu forma de pago.', '⚠️ We couldn’t charge the renewal. Check your payment method.')
+        : s.cancelaEl ? L('Cancelaste la renovación: Premium sigue hasta el final del periodo pagado.', 'You canceled the renewal: Premium lasts until the end of the paid period.')
+          : L(`Plan ${s.plan === 'anual' ? 'anual' : 'mensual'}: se renueva solo. Puedes cancelar cuando quieras.`, `${s.plan === 'anual' ? 'Yearly' : 'Monthly'} plan: renews automatically. You can cancel anytime.`);
+      return `<div class="ct-plan"><p>${aviso}</p>
+        <button type="button" class="btn-soft" data-pr-accion="portal">⚙️ ${L('Gestionar mi suscripción', 'Manage my subscription')}</button></div>`;
+    }
+    if (u.premium) return '';
+    return `<div class="ct-plan"><p>${L('Con <strong>Premium</strong> tienes todos los cuentos, juegos y libros, favoritos y hasta 3 perfiles.', 'With <strong>Premium</strong> you get every story, game and book, favorites and up to 3 profiles.')}</p>
+      <a class="btn-primary" href="#/premium">⭐ ${L('Ver Cerebrito Premium', 'See Cerebrito Premium')}</a></div>`;
+  }
+
   function htmlConSesion() {
     const u = sesion.usuario;
     return `
@@ -398,6 +414,7 @@ window.CerebritoCuenta = function crearCuenta(ctx) {
           <div><dt>${L('Plan', 'Plan')}</dt><dd>${u.premium ? '⭐ Premium' : L('Gratis', 'Free')}</dd></div>
           <div><dt>${L('Entra con', 'Signs in with')}</dt><dd>${[u.conGoogle ? 'Google' : '', u.conContrasena ? L('contraseña', 'password') : ''].filter(Boolean).join(L(' y ', ' and '))}</dd></div>
         </dl>
+        ${htmlPlan(u)}
         <div class="ct-acciones">
           <button type="button" class="btn-soft peligro" data-ct-accion="borrar">🗑️ ${L('Borrar mi cuenta', 'Delete my account')}</button>
           <button type="button" class="btn-soft" data-ct-accion="contrasena">🔑 ${u.conContrasena ? L('Cambiar contraseña', 'Change password') : L('Crear una contraseña', 'Create a password')}</button>
@@ -670,6 +687,8 @@ window.CerebritoCuenta = function crearCuenta(ctx) {
       $('#ct-panel-accion').innerHTML = `
         <form class="ct-form ct-peligro" id="ct-form-borrar" novalidate>
           <p><strong>${L('⚠️ Esto borra tu cuenta, todos los perfiles y todo su avance.', '⚠️ This deletes your account, all profiles and all their progress.')}</strong> ${L('No se puede deshacer.', 'It cannot be undone.')}</p>
+          ${sesion.usuario.suscripcion && ['active', 'trialing', 'past_due'].includes(sesion.usuario.suscripcion.estado)
+            ? `<p>${L('⭐ Tu suscripción Premium se cancelará en ese momento y no se te volverá a cobrar.', '⭐ Your Premium subscription will be canceled right away and you won’t be charged again.')}</p>` : ''}
           ${sesion.usuario.conContrasena
             ? campoContrasena('ct-borrar-clave', L('Escribe tu contraseña para confirmar', 'Enter your password to confirm'), 'current-password')
             : `<div class="ct-campo"><label for="ct-borrar-email">${L('Escribe tu correo para confirmar', 'Enter your email to confirm')}</label><input id="ct-borrar-email" name="email" type="email" autocomplete="off" required></div>`}

@@ -88,6 +88,16 @@ const app = crearApp({
       urlPublica: process.env.URL_PUBLICA || process.env.RENDER_EXTERNAL_URL || `http://localhost:${PUERTO}`
     })
   },
+  // Premium con Paddle. El token de cliente y los precios son públicos; la API key y el secreto, NO.
+  pagos: {
+    config: {
+      entorno: process.env.PADDLE_ENTORNO || 'sandbox',              // 'sandbox' para pruebas, 'production' para cobrar de verdad
+      tokenCliente: process.env.PADDLE_TOKEN_CLIENTE || '',
+      precios: { mensual: process.env.PADDLE_PRECIO_MENSUAL || '', anual: process.env.PADDLE_PRECIO_ANUAL || '' },
+      apiKey: process.env.PADDLE_API_KEY || '',
+      secretoWebhook: process.env.PADDLE_WEBHOOK_SECRETO || ''
+    }
+  },
   origenesPermitidos: (process.env.ORIGENES_PERMITIDOS || '').split(',').map(s => s.trim()).filter(Boolean),
   // En Render (que define RENDER=true) siempre hay un proxy delante: así cada visitante tiene su propio límite de intentos
   confiarProxy: process.env.CONFIAR_PROXY === 'true' || Boolean(process.env.RENDER),
@@ -109,6 +119,10 @@ app.listen(PUERTO, () => {
   console.log(process.env.RESEND_API_KEY
     ? '📧 Correos (recuperar contraseña): activados'
     : '📧 Correos: apagados (define RESEND_API_KEY, CORREO_REMITENTE y URL_PUBLICA). En localhost los enlaces salen aquí en la consola.');
+  const p = process.env;
+  console.log(p.PADDLE_TOKEN_CLIENTE && p.PADDLE_PRECIO_MENSUAL && p.PADDLE_PRECIO_ANUAL && p.PADDLE_WEBHOOK_SECRETO
+    ? `⭐ Pagos Premium (Paddle ${p.PADDLE_ENTORNO === 'production' ? 'REAL' : 'de prueba'}): activados${p.PADDLE_API_KEY ? '' : ' — falta PADDLE_API_KEY para el portal de cliente'}`
+    : '⭐ Pagos Premium: apagados (define las variables PADDLE_*)');
   console.log(generar
     ? `🤖 IA activada con el modelo ${process.env.MODELO_IA || 'claude-haiku-5-5'}`
     : '⚠️  Sin ANTHROPIC_API_KEY: solo se mostrarán las palabras guardadas.');

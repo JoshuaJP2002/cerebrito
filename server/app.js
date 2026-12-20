@@ -7,6 +7,8 @@ import rateLimit from 'express-rate-limit';
 import { esTerminoValido, normalizar } from './utils.js';
 import { crearRutasAdmin } from './admin.js';
 import { crearRutasCuentas } from './cuentas.js';
+import { crearPagos } from './pagos.js';
+import { traducirMensajes } from './textos-en.js';
 import { listaPaises, paisPorCodigo, letraInicial, rectanguloMapa, CARPETA_BANDERAS } from './paises/datos.js';
 
 const CARPETA_PUBLICA = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
@@ -20,6 +22,7 @@ export function crearApp({
   idiomas = {},            // otros diccionarios: { en: { db, diccionario, indice, categorias } } (?lang=en)
   admin = null,            // { clave, generar } para el panel de administrador
   cuentas = {},            // { googleClienteId, verificarGoogle, limites }
+  pagos = {},              // { config, llamarApi } para Paddle (pagos.js)
   origenesPermitidos = [],
   confiarProxy = false,
   dominioPrincipal = '',   // p. ej. 'holacerebrito.com': las otras direcciones mandan aquí
@@ -48,13 +51,14 @@ export function crearApp({
         'default-src': ["'self'"],
         // Estilos: el botón de Google inserta estilos propios en la página, así que se permiten
         // estilos en línea. Los SCRIPTS en línea siguen prohibidos (eso es lo que de verdad protege).
-        'style-src': ["'self'", "'unsafe-inline'", 'https://accounts.google.com/gsi/style'],
+        'style-src': ["'self'", "'unsafe-inline'", 'https://accounts.google.com/gsi/style', 'https://cdn.paddle.com'],
         'font-src': ["'self'"],                                   // las letras están en /fonts
-        'img-src': ["'self'", 'data:'],
+        'img-src': ["'self'", 'data:', 'https://*.paddle.com'],
         // Botón «Entrar con Google» (Google Identity Services)
-        'script-src': ["'self'", 'https://accounts.google.com/gsi/client'],
-        'frame-src': ['https://www.openstreetmap.org', 'https://accounts.google.com/gsi/'],   // mapa de cada país + Google
-        'connect-src': ["'self'", 'https://api.mymemory.translated.net', 'https://accounts.google.com/gsi/']
+        // Paddle.js (pagos de Premium) se carga de cdn.paddle.com y abre su checkout en un iframe de *.paddle.com
+        'script-src': ["'self'", 'https://accounts.google.com/gsi/client', 'https://cdn.paddle.com'],
+        'frame-src': ['https://www.openstreetmap.org', 'https://accounts.google.com/gsi/', 'https://*.paddle.com'],   // mapa + Google + checkout
+        'connect-src': ["'self'", 'https://api.mymemory.translated.net', 'https://accounts.google.com/gsi/', 'https://*.paddle.com']
       }
     },
     // Google necesita saber desde qué página se usa su botón, y abrir su ventanita
@@ -63,7 +67,8 @@ export function crearApp({
   }));
   // La página no puede usar cámara, micrófono, ubicación, pagos, etc. (aunque alguien lo intente)
   app.use((req, res, next) => {
-    res.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=(), usb=(), serial=(), bluetooth=()');
+    // payment: solo el checkout de Paddle (Apple Pay / Google Pay dentro de su ventana)
+    res.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=(self "https://buy.paddle.com" "https://sandbox-buy.paddle.com"), usb=(), serial=(), bluetooth=()');
     next();
   });
 
@@ -270,7 +275,14 @@ export function crearApp({
   // El panel va antes que el resto de la API (tiene su propia contraseña y límites)
   app.use('/api/admin', crearRutasAdmin({ db, indice, generar: admin?.generar ?? null, clave: admin?.clave ?? '' }));
   // Cuentas: tienen su propia protección contra CSRF y límites de intentos
-  app.use('/api/cuentas', crearLimite(limites.cuentas ?? limites.general * 2), crearRutasCuentas({ sql: db.sql, ...cuentas }).rutas);
+  // Pagos (Paddle) y cuentas se necesitan entre sí: cuentas muestra la suscripción y la cancela al borrar
+  // la cuenta; pagos usa la sesión de cuentas para abrir el portal de cliente.
+  let requiereSesion = null;
+  const rutasPagos = crearPagos({ sql: db.sql, ...pagos, requiereSesion: (req, res, next) => requiereSesion(req, res, next) });
+  const rutasCuentas = crearRutasCuentas({ sql: db.sql, ...cuentas, pagos: rutasPagos });
+  requiereSesion = rutasCuentas.requiereSesion;
+  app.use('/api/cuentas', crearLimite(limites.cuentas ?? limites.general * 2), rutasCuentas.rutas);
+  app.use('/api/pagos', crearLimite(limites.cuentas ?? limites.general * 2), traducirMensajes, rutasPagos.rutas);
   app.use('/api', api);
 
   // Banderas (imágenes SVG del paquete flag-icons; cambian muy poco, se guardan 30 días en caché)

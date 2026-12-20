@@ -829,7 +829,16 @@
     return loadTemas();
   }
 
+  // Favoritos es parte de Premium (en tu computadora y sin servidor, todo está abierto)
+  const EN_MI_COMPU = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
+  const favoritosAbiertos = () => EN_MI_COMPU || state.modo !== 'servidor' || Boolean(window.CerebritoSesion?.premium);
+
   function renderFavs() {
+    if (!favoritosAbiertos()) {
+      els.favGrid.innerHTML = `<div class="empty">${mascota('pensando', L('💖 Guardar palabras favoritas es parte de Cerebrito Premium.', '💖 Saving favorite words is part of Cerebrito Premium.'))}
+        <a class="btn-primary boton-premium" href="#/premium">${L('⭐ Ver Cerebrito Premium', '⭐ See Cerebrito Premium')}</a></div>`;
+      return;
+    }
     els.favGrid.innerHTML = state.favs.length
       ? [...state.favs].sort((a, b) => a.palabra.localeCompare(b.palabra, IDIOMA.actual)).map(miniCard).join('')
       : `<div class="empty">${mascota('durmiendo', L('Aún no tienes favoritos… Toca el 🤍 en cualquier palabra para guardarla aquí.', 'You have no favorites yet… Tap the 🤍 on any word to save it here.'))}</div>`;
@@ -870,7 +879,7 @@
     let hash = '';
     try { hash = decodeURIComponent(location.hash.slice(1)); } catch { hash = ''; }
     const [, view = '', param = ''] = hash.split('/');
-    const known = { '': 'inicio', palabra: 'inicio', buscar: 'inicio', explorar: 'explorar', favoritos: 'favoritos', paises: 'paises', pais: 'pais', juegos: 'juegos', cuentos: 'cuentos', cuento: 'cuentos', estudio: 'estudio', cuenta: 'cuenta', restablecer: 'cuenta', verificar: 'cuenta' };
+    const known = { '': 'inicio', palabra: 'inicio', buscar: 'inicio', explorar: 'explorar', favoritos: 'favoritos', paises: 'paises', pais: 'pais', juegos: 'juegos', cuentos: 'cuentos', cuento: 'cuentos', estudio: 'estudio', cuenta: 'cuenta', premium: 'premium', restablecer: 'cuenta', verificar: 'cuenta' };
     const v = known[view] || 'inicio';
     // Los invitados solo usan el diccionario y los países: lo demás pide iniciar sesión
     if (cuenta && !cuenta.puedeEntrar(v)) {
@@ -898,6 +907,8 @@
       juegos?.mostrar();
     } else if (v === 'cuenta') {
       cuenta?.mostrar(view, param);
+    } else if (v === 'premium') {
+      premium?.mostrar();
     } else if (v === 'estudio') {
       estudio?.mostrar(param, hash.split('/')[3] || '');
     } else if (v === 'cuentos') {
@@ -1079,6 +1090,12 @@
       speak(d.speak, d.lang, t);
     } else if (d.fav !== undefined) {
       const on = isFav(d.fav);
+      if (!on && !favoritosAbiertos()) {
+        toast(L('💖 Los favoritos son parte de Premium', '💖 Favorites are part of Premium'));
+        $('#ventana-palabra')?.close();
+        location.hash = '#/premium';
+        return;
+      }
       if (on) {
         state.favs = state.favs.filter(f => f.palabra !== d.fav);
       } else {
@@ -1129,6 +1146,9 @@
     : null;
   const estudio = window.CerebritoEstudio
     ? window.CerebritoEstudio({ $, esc, abrirPalabra, hablar: speak, callar: detenerAudio, confeti, toast })
+    : null;
+  const premium = window.CerebritoPremium
+    ? window.CerebritoPremium({ $, esc, toast, confeti, pedirSesion: (v, destino) => cuenta?.pedirSesion(v, destino) })
     : null;
   const cuentos = window.CerebritoCuentos
     ? window.CerebritoCuentos({ $, esc, abrirPalabra, hablar: speak, callar: detenerAudio, confeti, toast })

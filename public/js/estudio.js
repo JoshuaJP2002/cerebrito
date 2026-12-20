@@ -181,7 +181,8 @@ window.CerebritoEstudio = function crearEstudio(ctx) {
           <span class="jg-etiqueta premium">🔒 Premium</span>
           <h2>${esc(u.titulo)}</h2>
           <p>${esc(u.grado)} · ${u.paginas.length} ${L('páginas + quiz', 'pages + quiz')}</p>
-          <p>${L('Esta unidad es parte de <strong>Cerebrito Premium</strong>, que muy pronto estará disponible.', 'This unit is part of <strong>Cerebrito Premium</strong>, which will be available very soon.')}</p>
+          <p>${L('Esta unidad es parte de <strong>Cerebrito Premium</strong>.', 'This unit is part of <strong>Cerebrito Premium</strong>.')}</p>
+          <a class="btn-primary boton-premium" href="#/premium">${L('⭐ Ver Cerebrito Premium', '⭐ See Cerebrito Premium')}</a>
           <p class="es-desc">${L('¿Eres niño o niña? Pídele ayuda a un adulto para desbloquearla.', 'Are you a kid? Ask an adult for help to unlock it.')}</p>
           <a class="es-boton principal" href="#/estudio/${m.id}">${L('📖 Ver las unidades gratis', '📖 See the free units')}</a>
         </div>

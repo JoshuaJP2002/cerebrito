@@ -221,7 +221,8 @@ const quitarCookie = (req, res) => res.clearCookie(COOKIE, { httpOnly: true, sam
  */
 // premiumLocal: en tu computadora (localhost) todo es Premium para poder probarlo, igual que en el navegador.
 // Nunca se activa en Render.
-export function crearRutasCuentas({ sql, googleClienteId = '', verificarGoogle = verificarTokenGoogle, correo = crearCorreo(), limites = {}, premiumLocal = false }) {
+// pagos: { suscripcionDe, cancelarAntesDeBorrar } de pagos.js (opcional)
+export function crearRutasCuentas({ sql, googleClienteId = '', verificarGoogle = verificarTokenGoogle, correo = crearCorreo(), limites = {}, premiumLocal = false, pagos = null }) {
   const datos = crearDatos(sql);
   const r = express.Router();
   r.use(traducirMensajes);              // va primero: también traduce los mensajes de los límites de intentos
@@ -297,10 +298,12 @@ export function crearRutasCuentas({ sql, googleClienteId = '', verificarGoogle =
   const esPremium = (u, req) => u.premium || (premiumLocal && esLocal(req));
   const maxPerfiles = (u, req) => (esPremium(u, req) ? MAX_PERFILES_PREMIUM : MAX_PERFILES_GRATIS);
 
-  const publico = (u, perfiles, req) => ({
+  const publico = async (u, perfiles, req) => ({
     usuario: {
-      email: u.email, nombre: u.nombre, premium: esPremium(u, req), conContrasena: Boolean(u.hash), conGoogle: Boolean(u.googleSub),
-      verificado: u.verificado, maxPerfiles: maxPerfiles(u, req)
+      id: u.id, email: u.email, nombre: u.nombre, premium: esPremium(u, req), conContrasena: Boolean(u.hash), conGoogle: Boolean(u.googleSub),
+      verificado: u.verificado, maxPerfiles: maxPerfiles(u, req),
+      premiumHasta: u.premium ? u.premiumHasta : null,
+      suscripcion: pagos ? await pagos.suscripcionDe(u.id) : null
     },
     perfiles
   });
@@ -312,7 +315,7 @@ export function crearRutasCuentas({ sql, googleClienteId = '', verificarGoogle =
   r.get('/yo', async (req, res) => {
     const s = await sesionActual(req);
     if (!s) return res.json({ usuario: null, perfiles: [] });
-    res.json(publico(s.usuario, await datos.perfiles(s.usuario.id), req));
+    res.json(await publico(s.usuario, await datos.perfiles(s.usuario.id), req));
   });
 
   r.post('/registro', limiteAcceso, async (req, res) => {
@@ -330,7 +333,7 @@ export function crearRutasCuentas({ sql, googleClienteId = '', verificarGoogle =
     await abrirSesion(req, res, id);
     await enviarVerificacion(id, email, pideIngles(req) ? 'en' : 'es');
     const u = await datos.usuarioPorId(id);
-    res.status(201).json(publico(u, [], req));
+    res.status(201).json(await publico(u, [], req));
   });
 
   r.post('/entrar', limiteAcceso, async (req, res) => {
@@ -348,7 +351,7 @@ export function crearRutasCuentas({ sql, googleClienteId = '', verificarGoogle =
     }
     fallosPorEmail.delete(email);
     await abrirSesion(req, res, u.id);
-    res.json(publico(u, await datos.perfiles(u.id), req));
+    res.json(await publico(u, await datos.perfiles(u.id), req));
   });
 
   r.post('/google', limiteAcceso, async (req, res) => {
@@ -375,7 +378,7 @@ export function crearRutasCuentas({ sql, googleClienteId = '', verificarGoogle =
       }
     }
     await abrirSesion(req, res, u.id);
-    res.json(publico(u, await datos.perfiles(u.id), req));
+    res.json(await publico(u, await datos.perfiles(u.id), req));
   });
 
   // ---------- Recuperar contraseña y confirmar el correo ----------
@@ -427,7 +430,7 @@ export function crearRutasCuentas({ sql, googleClienteId = '', verificarGoogle =
     await datos.marcarVerificado(id);              // quien abre el enlace demuestra que el correo es suyo
     await datos.borrarSesiones(id);                // se cierra la sesión en todos los dispositivos
     await abrirSesion(req, res, id);
-    res.json(publico(await datos.usuarioPorId(id), await datos.perfiles(id), req));
+    res.json(await publico(await datos.usuarioPorId(id), await datos.perfiles(id), req));
   });
 
   r.post('/verificar', limiteAcceso, async (req, res) => {
@@ -477,6 +480,10 @@ export function crearRutasCuentas({ sql, googleClienteId = '', verificarGoogle =
       : limpiarEmail(req.body?.email) === u.email;
     if (!confirmado) {
       return res.status(401).json({ error: 'confirmacion', mensaje: u.hash ? 'La contraseña no es correcta.' : 'Escribe tu correo exactamente para confirmar.' });
+    }
+    // Si paga Premium, primero se cancela la suscripción (así no le siguen cobrando)
+    if (pagos && !(await pagos.cancelarAntesDeBorrar(u.id))) {
+      return res.status(409).json({ error: 'suscripcion-activa', mensaje: 'No pudimos cancelar tu suscripción Premium. Cancélala en «Gestionar mi suscripción» y vuelve a intentarlo.' });
     }
     await datos.borrarUsuario(u.id);
     quitarCookie(req, res);
@@ -558,5 +565,5 @@ export function crearRutasCuentas({ sql, googleClienteId = '', verificarGoogle =
     res.status(500).json({ error: 'error-interno', mensaje: 'Algo salió mal. Intenta de nuevo.' });
   });
 
-  return { rutas: r, datos };
+  return { rutas: r, datos, requiereSesion };
 }
