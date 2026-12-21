@@ -106,3 +106,6 @@
   .ad-fila { grid-template-columns: 1fr; }
   .topbar .ad-boton-suave { padding: .35rem .7rem; font-size: .8rem; }
 }
+
+/* Elegir el diccionario que se revisa (español / inglés) */
+.ad-idiomas { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .6rem; }

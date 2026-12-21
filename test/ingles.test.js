@@ -73,6 +73,8 @@ describe('temas en inglés', () => {
   });
 });
 
+const CLAVE_ADMIN = 'clave-de-prueba-larga-123';
+
 describe('API con ?lang=en', () => {
   let server, base, llamadas;
   before(async () => {
@@ -94,6 +96,7 @@ describe('API con ?lang=en', () => {
           categorias: crearCategorias({ texto: '# ---------- Animals ----------\ndog\n', idioma: 'en' })
         }
       },
+      admin: { clave: CLAVE_ADMIN, generar: generarEs, generarEn },
       limites: { general: 1000, busquedas: 1000 }
     });
     server = await new Promise(r => { const s = app.listen(0, () => r(s)); });
@@ -101,6 +104,15 @@ describe('API con ?lang=en', () => {
   });
   after(() => server.close());
   const get = async ruta => { const r = await fetch(base + ruta); return { status: r.status, body: await r.json() }; };
+  const admin = async (metodo, ruta, cuerpo) => {
+    const r = await fetch(`${base}/admin${ruta}`, {
+      method: metodo,
+      headers: { Authorization: `Bearer ${CLAVE_ADMIN}`, ...(cuerpo ? { 'Content-Type': 'application/json' } : {}) },
+      body: cuerpo ? JSON.stringify(cuerpo) : undefined
+    });
+    return { status: r.status, body: await r.json() };
+  };
+
 
   test('buscar en inglés usa la IA en inglés y guarda aparte', async () => {
     const r = await get('/palabras/dogs?lang=en');
@@ -160,6 +172,27 @@ describe('API con ?lang=en', () => {
     const r = await get('/palabras/puppies?lang=en');
     assert.equal(r.body.palabra.palabra, 'puppy');
     assert.equal(llamadas.en.length, antes);
+  });
+
+  test('el panel de administrador también maneja el diccionario de inglés', async () => {
+    await get('/palabras/dogs?lang=en');                       // por si esta prueba corre sola
+    const en = await admin('GET', '/palabras?q=dog&lang=en');
+    assert.equal(en.status, 200);
+    assert.equal(en.body.palabras[0].palabra, 'dog');
+    assert.equal((await admin('GET', '/palabras?q=dog')).body.palabras.length, 0, 'en español no está');
+    assert.ok((await admin('GET', '/resumen?lang=en')).body.total >= 1);
+    // Editar en inglés valida con las reglas del inglés (traducción al español)
+    const id = en.body.palabras[0].id;
+    const actual = (await admin('GET', `/palabras/${id}?lang=en`)).body.palabra;
+    const ok = await admin('PUT', `/palabras/${id}?lang=en`, { ...actual, apta_ninos: actual.aptaNinos, traducciones: { es: 'el perrito' } });
+    assert.equal(ok.status, 200);
+    assert.equal(ok.body.palabra.traducciones.es, 'el perrito');
+    const mal = await admin('PUT', `/palabras/${id}?lang=en`, { ...actual, apta_ninos: actual.aptaNinos, traducciones: { en: 'dog' } });
+    assert.equal(mal.status, 400, 'sin traducción al español no se guarda');
+    // Regenerar en inglés usa la IA en inglés
+    const antes = llamadas.en.length;
+    assert.equal((await admin('POST', `/palabras/${id}/regenerar?lang=en`)).status, 200);
+    assert.equal(llamadas.en.length, antes + 1);
   });
 });
 

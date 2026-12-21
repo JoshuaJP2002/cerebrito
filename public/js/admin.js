@@ -11,9 +11,13 @@
   const $$ = (sel, el = document) => [...el.querySelectorAll(sel)];
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const CLAVE = 'cerebrito:admin';
-  const IDIOMAS = [['en', '🇬🇧 Inglés']];   // solo la traducción que muestra la página
+  const CLAVE_IDIOMA = 'cerebrito:admin-idioma';
+  // Diccionario que se revisa: español (traduce al inglés) o inglés (traduce al español)
+  const idiomas = () => (st.lang === 'en' ? [['es', '🇪🇸 Español']] : [['en', '🇬🇧 Inglés']]);
+  let langGuardado = 'es';
+  try { langGuardado = sessionStorage.getItem(CLAVE_IDIOMA) === 'en' ? 'en' : 'es'; } catch { /* nada */ }
 
-  const st = { clave: '', filtro: 'recientes', q: '', pagina: 1, total: 0, palabras: [], actual: null, propuesta: null };
+  const st = { lang: langGuardado, clave: '', filtro: 'recientes', q: '', pagina: 1, total: 0, palabras: [], actual: null, propuesta: null };
 
   // ---------- Utilidades ----------
   let toastTimer;
@@ -26,7 +30,8 @@
   }
 
   async function api(metodo, ruta, cuerpo) {
-    const res = await fetch(`/api/admin${ruta}`, {
+    const conIdioma = st.lang === 'en' ? `${ruta}${ruta.includes('?') ? '&' : '?'}lang=en` : ruta;
+    const res = await fetch(`/api/admin${conIdioma}`, {
       method: metodo,
       headers: { Authorization: `Bearer ${st.clave}`, ...(cuerpo ? { 'Content-Type': 'application/json' } : {}) },
       body: cuerpo ? JSON.stringify(cuerpo) : undefined
@@ -59,7 +64,8 @@
     $('#ad-login').hidden = true;
     $('#ad-panel').hidden = false;
     $('#ad-salir').hidden = false;
-    pintarResumen(body);
+    pintarIdioma();
+    if (st.lang === 'en') recargarResumen(); else pintarResumen(body);
     cargarLista(true);
     return true;
   }
@@ -186,7 +192,7 @@
         <fieldset class="ad-grupo">
           <legend>🌍 Traducciones</legend>
           <div class="ad-traducciones">
-            ${IDIOMAS.map(([c, n]) => campo(`tr-${c}`, n, p.traducciones?.[c] || '')).join('')}
+            ${idiomas().map(([c, n]) => campo(`tr-${c}`, n, p.traducciones?.[c] || '')).join('')}
           </div>
         </fieldset>
         <p class="ad-error" id="ad-form-error" role="alert" hidden></p>
@@ -218,7 +224,7 @@
       adulto: v('adulto'),
       ejemploAdulto: v('ejemploAdulto'),
       sinonimos: v('sinonimos').split(',').map(s => s.trim()).filter(Boolean),
-      traducciones: Object.fromEntries(IDIOMAS.map(([c]) => [c, v(`tr-${c}`)]))
+      traducciones: Object.fromEntries(idiomas().map(([c]) => [c, v(`tr-${c}`)]))
     };
   }
 
@@ -296,6 +302,27 @@
       </li>`).join('') : '<li class="ad-cargando">🎉 No hay búsquedas sin resultado.</li>';
   }
 
+  // ---------- Diccionario en español / en inglés ----------
+  function pintarIdioma() {
+    $$('[data-ad-idioma]').forEach(b => {
+      const on = b.dataset.adIdioma === st.lang;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-pressed', String(on));
+    });
+  }
+  function cambiarIdioma(lang) {
+    if (lang === st.lang) return;
+    st.lang = lang === 'en' ? 'en' : 'es';
+    try { sessionStorage.setItem(CLAVE_IDIOMA, st.lang); } catch { /* nada */ }
+    pintarIdioma();
+    st.actual = null;
+    st.propuesta = null;
+    $('#ad-editor').innerHTML = '<p class="ad-vacio">👈 Elige una palabra para revisarla o corregirla.</p>';
+    recargarResumen();
+    cargarLista(true);
+    if (!$('#ad-vista-no-encontradas').hidden) cargarNoEncontradas();
+  }
+
   function cambiarPestana(nombre) {
     $$('.ad-pestana').forEach(b => {
       const on = b.dataset.pestana === nombre;
@@ -338,6 +365,7 @@
     }
     if (b.dataset.id) return abrir(Number(b.dataset.id));
     if (b.dataset.pestana) return cambiarPestana(b.dataset.pestana);
+    if (b.dataset.adIdioma) return cambiarIdioma(b.dataset.adIdioma);
     if (b.id === 'ad-mas') { st.pagina++; return cargarLista(); }
     if (b.dataset.reintentar) {
       return api('DELETE', `/no-encontradas/${encodeURIComponent(b.dataset.reintentar)}`).then(() => {

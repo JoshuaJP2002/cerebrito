@@ -8,6 +8,7 @@ import helmet from 'helmet';
 import rateLimit from 'express-rate-limit';
 import { esTerminoValido, normalizar } from './utils.js';
 import { crearRutasAdmin } from './admin.js';
+import { validarEntrada, OPCIONES_EN } from './validacion.js';
 import { crearRutasCuentas } from './cuentas.js';
 import { crearPagos } from './pagos.js';
 import { crearRutasContenido, crearContenidoPremium } from './contenido.js';
@@ -303,7 +304,11 @@ export function crearApp({
 
   api.use((req, res) => res.status(404).json({ error: 'ruta-no-encontrada' }));
   // El panel va antes que el resto de la API (tiene su propia contraseña y límites)
-  app.use('/api/admin', crearRutasAdmin({ db, indice, generar: admin?.generar ?? null, clave: admin?.clave ?? '' }));
+  app.use('/api/admin', crearRutasAdmin({
+    db, indice, generar: admin?.generar ?? null, clave: admin?.clave ?? '',
+    // El panel también revisa el diccionario de inglés (?lang=en)
+    idiomas: idiomas.en ? { en: { db: idiomas.en.db, indice: idiomas.en.indice ?? null, generar: admin?.generarEn ?? null, validar: admin?.validarEn ?? (e => validarEntrada(e, OPCIONES_EN)) } } : {}
+  }));
   // Cuentas: tienen su propia protección contra CSRF y límites de intentos
   // Pagos (Paddle) y cuentas se necesitan entre sí: cuentas muestra la suscripción y la cancela al borrar
   // la cuenta; pagos usa la sesión de cuentas para abrir el portal de cliente.

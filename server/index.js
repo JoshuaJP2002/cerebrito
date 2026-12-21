@@ -58,9 +58,10 @@ const dbEn = await db.idioma('en');
 const indiceEn = crearIndice(dbEn);
 await indiceEn.recargar();
 indiceEn.iniciarRecargaAutomatica();
+const generarEn = crearGeneradorIA({ apiKey: process.env.ANTHROPIC_API_KEY, modelo: process.env.MODELO_IA, sistema: PROMPT_SISTEMA_EN, idioma: 'en' });
 const diccionarioEn = crearDiccionario({
   db: dbEn,
-  generar: crearGeneradorIA({ apiKey: process.env.ANTHROPIC_API_KEY, modelo: process.env.MODELO_IA, sistema: PROMPT_SISTEMA_EN, idioma: 'en' }),
+  generar: generarEn,
   indice: indiceEn,
   maxDiarias: Number(process.env.MAX_PALABRAS_NUEVAS_DIA_EN || process.env.MAX_PALABRAS_NUEVAS_DIA) || 300,
   validar: e => validarEntrada(e, OPCIONES_EN)
@@ -77,7 +78,7 @@ const app = crearApp({
       categorias: crearCategorias({ ruta: new URL('../data/palabras-ingles.txt', import.meta.url), idioma: 'en' })
     }
   },
-  admin: { clave: process.env.ADMIN_CLAVE || '', generar },
+  admin: { clave: process.env.ADMIN_CLAVE || '', generar, generarEn, validarEn: e => validarEntrada(e, OPCIONES_EN) },
   cuentas: {
     googleClienteId: process.env.GOOGLE_CLIENT_ID || '',
     premiumLocal: !process.env.RENDER,          // en tu computadora todo es Premium para probar
