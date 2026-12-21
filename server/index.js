@@ -98,6 +98,8 @@ const app = crearApp({
       secretoWebhook: process.env.PADDLE_WEBHOOK_SECRETO || ''
     }
   },
+  // Anuncios de Google AdSense (públicos): ADSENSE_CLIENTE = ca-pub-…, ADSENSE_SLOT = número del bloque
+  anuncios: { cliente: process.env.ADSENSE_CLIENTE || '', slot: process.env.ADSENSE_SLOT || '' },
   origenesPermitidos: (process.env.ORIGENES_PERMITIDOS || '').split(',').map(s => s.trim()).filter(Boolean),
   // En Render (que define RENDER=true) siempre hay un proxy delante: así cada visitante tiene su propio límite de intentos
   confiarProxy: process.env.CONFIAR_PROXY === 'true' || Boolean(process.env.RENDER),

@@ -26,7 +26,7 @@ window.CerebritoCuenta = function crearCuenta(ctx) {
     : { juegos: '🎮 Juegos', estudio: '📚 Estudio', cuentos: '📖 Cuentos', favoritos: '💖 Favoritos' };
 
   const sesion = { listo: false, usuario: null, perfiles: [], perfil: null, config: { google: null, avatares: [], perfiles: { gratis: 1, premium: 3 } } };
-  window.CerebritoSesion = { get premium() { return Boolean(sesion.usuario?.premium); }, get usuario() { return sesion.usuario; }, get perfil() { return sesion.perfil; } };
+  window.CerebritoSesion = { get listo() { return sesion.listo; }, get premium() { return Boolean(sesion.usuario?.premium); }, get usuario() { return sesion.usuario; }, get perfil() { return sesion.perfil; } };
   let vista = 'entrar';          // entrar | crear | olvide
   let tokenEnlace = null;        // token de un enlace del correo (se saca de la dirección enseguida)
   let modoEnlace = null;         // 'restablecer' | 'verificar'

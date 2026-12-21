@@ -1,4 +1,6 @@
 // Aplicación Express: rutas de la API + archivos del frontend
+import fs from 'node:fs';
+import crypto from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
@@ -25,6 +27,7 @@ export function crearApp({
   cuentas = {},            // { googleClienteId, verificarGoogle, limites }
   pagos = {},              // { config, llamarApi } para Paddle (pagos.js)
   contenidoPremium = null, // para las pruebas (contenido.js)
+  anuncios = {},           // { cliente: 'ca-pub-…', slot: '…' } de Google AdSense (apagado si falta)
   origenesPermitidos = [],
   confiarProxy = false,
   dominioPrincipal = '',   // p. ej. 'holacerebrito.com': las otras direcciones mandan aquí
@@ -46,6 +49,25 @@ export function crearApp({
     });
   }
 
+  // ---------- Anuncios (Google AdSense) ----------
+  // Solo se activan con ADSENSE_CLIENTE. Google solo admite una CSP "estricta" con nonce para AdSense
+  // (sus dominios cambian con el tiempo), así que con anuncios la política de scripts cambia a esa.
+  const cliente = String(anuncios.cliente || '');
+  const anunciosActivos = /^ca-pub-\d{10,20}$/.test(cliente);
+  const slotAnuncio = /^\d{6,20}$/.test(String(anuncios.slot || '')) ? String(anuncios.slot) : '';
+  // Un nonce nuevo en cada respuesta: solo los scripts que lo llevan pueden ejecutarse
+  app.use((req, res, next) => { res.locals.nonce = crypto.randomBytes(16).toString('base64'); next(); });
+  const conNonce = (req, res) => `'nonce-${res.locals.nonce}'`;
+  const directivasAnuncios = anunciosActivos ? {
+    'script-src': [conNonce, "'strict-dynamic'", "'unsafe-inline'", "'unsafe-eval'", 'https:'],   // lo que pide AdSense
+    'object-src': ["'none'"],
+    'frame-src': ['https:'],
+    'img-src': ["'self'", 'data:', 'https:'],
+    'connect-src': ["'self'", 'https:'],
+    'style-src': ["'self'", "'unsafe-inline'", 'https:'],
+    'font-src': ["'self'", 'https:']
+  } : {};
+
   // Cabeceras de seguridad (CSP permite solo lo que la app usa)
   app.use(helmet({
     contentSecurityPolicy: {
@@ -60,7 +82,8 @@ export function crearApp({
         // Paddle.js (pagos de Premium) se carga de cdn.paddle.com y abre su checkout en un iframe de *.paddle.com
         'script-src': ["'self'", 'https://accounts.google.com/gsi/client', 'https://cdn.paddle.com'],
         'frame-src': ['https://www.openstreetmap.org', 'https://accounts.google.com/gsi/', 'https://*.paddle.com'],   // mapa + Google + checkout
-        'connect-src': ["'self'", 'https://api.mymemory.translated.net', 'https://accounts.google.com/gsi/', 'https://*.paddle.com']
+        'connect-src': ["'self'", 'https://api.mymemory.translated.net', 'https://accounts.google.com/gsi/', 'https://*.paddle.com'],
+        ...directivasAnuncios
       }
     },
     // Google necesita saber desde qué página se usa su botón, y abrir su ventanita
@@ -273,6 +296,11 @@ export function crearApp({
     });
   });
 
+  // Anuncios: la página pregunta si hay y con qué código (los dos datos son públicos)
+  api.get('/anuncios', (req, res) => res.json(anunciosActivos && slotAnuncio
+    ? { activo: true, cliente, slot: slotAnuncio }
+    : { activo: false }));
+
   api.use((req, res) => res.status(404).json({ error: 'ruta-no-encontrada' }));
   // El panel va antes que el resto de la API (tiene su propia contraseña y límites)
   app.use('/api/admin', crearRutasAdmin({ db, indice, generar: admin?.generar ?? null, clave: admin?.clave ?? '' }));
@@ -294,6 +322,24 @@ export function crearApp({
   app.use('/banderas', express.static(CARPETA_BANDERAS, { maxAge: '30d', immutable: true }));
 
   // Frontend
+  // ads.txt: le dice a los anunciantes que AdSense puede vender espacios de esta página
+  app.get('/ads.txt', (req, res) => (anunciosActivos
+    ? res.type('text/plain').send(`google.com, ${cliente.replace(/^ca-/, '')}, DIRECT, f08c47fec0942fa0\n`)
+    : res.status(404).type('text/plain').send('')));
+
+  // La página principal se sirve con el nonce de esta respuesta en cada <script> (y la marca de AdSense)
+  // (con la CSP de los anuncios, un <script> sin nonce no se ejecutaría). Lo mismo con el panel.
+  const conScripts = archivo => {
+    const plantilla = fs.readFileSync(path.join(CARPETA_PUBLICA, archivo), 'utf8');
+    return (req, res) => {
+      let html = plantilla.replace(/<script(?=[\s>])/g, `<script nonce="${res.locals.nonce}"`);
+      if (anunciosActivos && archivo === 'index.html') html = html.replace('</head>', `  <meta name="google-adsense-account" content="${cliente}">\n</head>`);
+      res.set('Cache-Control', 'no-cache').type('html').send(html);
+    };
+  };
+  app.get(['/', '/index.html'], conScripts('index.html'));
+  app.get(['/admin', '/admin.html'], conScripts('admin.html'));
+
   app.use(express.static(CARPETA_PUBLICA, { extensions: ['html'] }));   // /privacidad → privacidad.html
 
   // Errores inesperados
