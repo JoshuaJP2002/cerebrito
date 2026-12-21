@@ -2,12 +2,14 @@
 // Regla de oro: nunca confiar en datos externos sin revisarlos.
 import { esTerminoValido } from './utils.js';
 
-export const IDIOMAS = ['en', 'fr', 'pt', 'it', 'de'];
+// Solo se genera la traducción que muestra la página (ahorra créditos de IA). Las palabras guardadas
+// antes pueden tener más idiomas: no se borran, simplemente no se usan.
+export const IDIOMAS = ['en'];
 export const MENSAJE_SOLO_ADULTOS =
   'Esta palabra es para personas adultas. Si tienes dudas, pregúntale a un adulto de confianza.';
 
 // Lo que cambia en el diccionario de inglés: traduce al español (no al inglés) y avisa en inglés
-export const IDIOMAS_EN = ['es', 'fr', 'pt', 'it', 'de'];
+export const IDIOMAS_EN = ['es'];
 export const MENSAJE_SOLO_ADULTOS_EN = 'This word is for adults. If you have questions, ask an adult you trust.';
 export const OPCIONES_EN = { idiomas: IDIOMAS_EN, mensajeAdultos: MENSAJE_SOLO_ADULTOS_EN };
 

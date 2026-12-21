@@ -10,7 +10,7 @@ import { crearApp } from '../server/app.js';
 import { crearCategorias, leerCategorias } from '../server/categorias.js';
 import { crearIndice } from '../server/indice.js';
 import { validarEntrada, OPCIONES_EN, ErrorValidacion } from '../server/validacion.js';
-import { crearGeneradorIA, PROMPT_SISTEMA_EN } from '../server/ia.js';
+import { crearGeneradorIA, PROMPT_SISTEMA, PROMPT_SISTEMA_EN } from '../server/ia.js';
 
 const CARPETA_TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'cerebrito-en-'));
 process.on('exit', () => { try { fs.rmSync(CARPETA_TMP, { recursive: true, force: true }); } catch { /* nada */ } });
@@ -29,9 +29,15 @@ const dog = {
 describe('validación en inglés', () => {
   test('pide traducciones al español (no al inglés)', () => {
     const e = validarEntrada(dog, OPCIONES_EN);
-    assert.deepEqual(Object.keys(e.traducciones), ['es', 'fr', 'pt', 'it', 'de']);
+    assert.deepEqual(Object.keys(e.traducciones), ['es']);
     assert.equal(e.traducciones.es, 'el perro');
     assert.throws(() => validarEntrada(perro, OPCIONES_EN), ErrorValidacion);  // le falta "es"
+  });
+
+  test('solo se guarda la traducción que usa la página (ahorra créditos)', () => {
+    assert.deepEqual(Object.keys(validarEntrada(perro).traducciones), ['en']);
+    assert.ok(PROMPT_SISTEMA.includes('"traducciones": { "en": "" }'));
+    assert.ok(PROMPT_SISTEMA_EN.includes('"traducciones": { "es": "" }'));
   });
 
   test('una palabra solo para adultos avisa en inglés', () => {

@@ -31,14 +31,14 @@ Formato:
   "adulto": "definición para adultos",
   "ejemploAdulto": "oración de ejemplo para adultos",
   "sinonimos": ["hasta 4 sinónimos"],
-  "traducciones": { "en": "", "fr": "", "pt": "", "it": "", "de": "" }
+  "traducciones": { "en": "" }
 }
 
 Reglas:
 - "simple": máximo 2 oraciones cortas, vocabulario cotidiano, tono cálido, sin usar la palabra definida.
 - "adulto": precisa, estilo de diccionario académico, con las acepciones principales (máximo 3) y como máximo 60 palabras.
 - Ejemplos: una oración natural cada uno.
-- Traducciones: la más común; si hay dos sentidos muy distintos, sepáralos con " / ". En inglés, los verbos llevan "to".
+- Traducción al inglés: la más común; si hay dos sentidos muy distintos, sepáralos con " / ". En inglés, los verbos llevan "to".
 - "apta_ninos": false si la palabra es vulgar, sexual, un insulto, una droga o violencia explícita. En ese caso deja "simple" y "ejemploSimple" como "".
 - Usa español neutro latinoamericano.`;
 
@@ -74,14 +74,14 @@ Format:
   "adulto": "definition for adults",
   "ejemploAdulto": "example sentence for adults",
   "sinonimos": ["up to 4 synonyms"],
-  "traducciones": { "es": "", "fr": "", "pt": "", "it": "", "de": "" }
+  "traducciones": { "es": "" }
 }
 
 Rules:
 - "simple": at most 2 short sentences, everyday vocabulary, warm tone, without using the word being defined.
 - "adulto": precise, academic dictionary style, with the main senses (at most 3) and at most 60 words.
 - Examples: one natural sentence each.
-- Translations: the most common one; if there are two very different senses, separate them with " / ". In Spanish, nouns carry their article ("el perro", "la casa").
+- Spanish translation: the most common one; if there are two very different senses, separate them with " / ". In Spanish, nouns carry their article ("el perro", "la casa").
 - "apta_ninos": false if the word is vulgar, sexual, an insult, a drug or explicit violence. In that case leave "simple" and "ejemploSimple" as "".
 - Use American English spelling.`;
 

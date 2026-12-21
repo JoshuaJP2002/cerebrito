@@ -11,7 +11,7 @@
   const $$ = (sel, el = document) => [...el.querySelectorAll(sel)];
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const CLAVE = 'cerebrito:admin';
-  const IDIOMAS = [['en', '🇬🇧 Inglés'], ['fr', '🇫🇷 Francés'], ['pt', '🇧🇷 Portugués'], ['it', '🇮🇹 Italiano'], ['de', '🇩🇪 Alemán']];
+  const IDIOMAS = [['en', '🇬🇧 Inglés']];   // solo la traducción que muestra la página
 
   const st = { clave: '', filtro: 'recientes', q: '', pagina: 1, total: 0, palabras: [], actual: null, propuesta: null };
 
