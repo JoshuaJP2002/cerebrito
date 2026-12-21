@@ -13,7 +13,7 @@
   const CLAVE = 'cerebrito:admin';
   const CLAVE_IDIOMA = 'cerebrito:admin-idioma';
   // Diccionario que se revisa: español (traduce al inglés) o inglés (traduce al español)
-  const idiomas = () => (st.lang === 'en' ? [['es', '🇪🇸 Español']] : [['en', '🇬🇧 Inglés']]);
+  const idiomas = () => (st.lang === 'en' ? [['es', 'Traducción al español']] : [['en', 'Traducción al inglés']]);
   let langGuardado = 'es';
   try { langGuardado = sessionStorage.getItem(CLAVE_IDIOMA) === 'en' ? 'en' : 'es'; } catch { /* nada */ }
 

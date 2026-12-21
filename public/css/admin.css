@@ -109,3 +109,6 @@
 
 /* Elegir el diccionario que se revisa (español / inglés) */
 .ad-idiomas { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .6rem; }
+
+/* Lo que tiene el atributo hidden siempre se esconde (si no, «display: grid» de .ad-login le gana) */
+[hidden] { display: none !important; }
