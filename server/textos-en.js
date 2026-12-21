@@ -10,6 +10,7 @@ const EXACTOS = new Map([
   ['No pudimos cancelar tu suscripción Premium. Cancélala en «Gestionar mi suscripción» y vuelve a intentarlo.',
     'We could not cancel your Premium subscription. Cancel it in “Manage my subscription” and try again.'],
   ['No tienes una suscripción.', 'You don’t have a subscription.'],
+  ['Esto es parte de Cerebrito Premium.', 'This is part of Cerebrito Premium.'],
   ['No se pudo abrir la página de tu suscripción. Intenta de nuevo.', 'Your subscription page could not open. Please try again.'],
   ['Escribe un correo válido.', 'Enter a valid email.'],
   ['La cuenta debe crearla una persona adulta.', 'The account must be created by an adult.'],

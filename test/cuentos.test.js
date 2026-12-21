@@ -6,7 +6,7 @@ import vm from 'node:vm';
 
 const ctx = { window: {} };
 vm.createContext(ctx);
-vm.runInContext(fs.readFileSync(new URL('../public/js/historias.js', import.meta.url), 'utf8'), ctx);
+vm.runInContext(fs.readFileSync(new URL('../server/contenido/historias.js', import.meta.url), 'utf8'), ctx);
 const HISTORIAS = [...ctx.window.HISTORIAS];
 const MARCA = /\{([^}|]+)(?:\|([^}]+))?\}/g;
 
@@ -52,7 +52,7 @@ describe('cuentos', () => {
 });
 
 describe('cuentos en inglés', () => {
-  vm.runInContext(fs.readFileSync(new URL('../public/js/historias-en.js', import.meta.url), 'utf8'), ctx);
+  vm.runInContext(fs.readFileSync(new URL('../server/contenido/historias-en.js', import.meta.url), 'utf8'), ctx);
   const EN = ctx.window.HISTORIAS_EN;
 
   test('cada cuento tiene su versión en inglés con las mismas páginas y preguntas', () => {

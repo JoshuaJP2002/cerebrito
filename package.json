@@ -10,7 +10,8 @@
     "test": "node --test",
     "migrar": "node server/migrar.js",
     "poblar": "node server/poblar.js",
-    "paises": "node server/generarPaises.js"
+    "paises": "node server/generarPaises.js",
+    "contenido": "node server/generarPublicos.js"
   },
   "engines": {
     "node": ">=22.13"

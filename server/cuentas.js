@@ -565,5 +565,11 @@ export function crearRutasCuentas({ sql, googleClienteId = '', verificarGoogle =
     res.status(500).json({ error: 'error-interno', mensaje: 'Algo salió mal. Intenta de nuevo.' });
   });
 
-  return { rutas: r, datos, requiereSesion };
+  // Sesión + Premium (para el contenido Premium: /api/contenido)
+  const soloPremium = (req, res, next) => (esPremium(req.sesion.usuario, req)
+    ? next()
+    : res.status(403).json({ error: 'requiere-premium', mensaje: 'Esto es parte de Cerebrito Premium.' }));
+  const requierePremium = [requiereSesion, soloPremium];
+
+  return { rutas: r, datos, requiereSesion, requierePremium };
 }

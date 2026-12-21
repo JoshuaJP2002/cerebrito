@@ -8,6 +8,7 @@ import { esTerminoValido, normalizar } from './utils.js';
 import { crearRutasAdmin } from './admin.js';
 import { crearRutasCuentas } from './cuentas.js';
 import { crearPagos } from './pagos.js';
+import { crearRutasContenido, crearContenidoPremium } from './contenido.js';
 import { traducirMensajes } from './textos-en.js';
 import { listaPaises, paisPorCodigo, letraInicial, rectanguloMapa, CARPETA_BANDERAS } from './paises/datos.js';
 
@@ -23,6 +24,7 @@ export function crearApp({
   admin = null,            // { clave, generar } para el panel de administrador
   cuentas = {},            // { googleClienteId, verificarGoogle, limites }
   pagos = {},              // { config, llamarApi } para Paddle (pagos.js)
+  contenidoPremium = null, // para las pruebas (contenido.js)
   origenesPermitidos = [],
   confiarProxy = false,
   dominioPrincipal = '',   // p. ej. 'holacerebrito.com': las otras direcciones mandan aquí
@@ -283,6 +285,9 @@ export function crearApp({
   requiereSesion = rutasCuentas.requiereSesion;
   app.use('/api/cuentas', crearLimite(limites.cuentas ?? limites.general * 2), rutasCuentas.rutas);
   app.use('/api/pagos', crearLimite(limites.cuentas ?? limites.general * 2), traducirMensajes, rutasPagos.rutas);
+  // Textos Premium de Cuentos y Estudio: solo con sesión Premium
+  app.use('/api/contenido', crearLimite(limites.general), traducirMensajes,
+    crearRutasContenido({ requierePremium: rutasCuentas.requierePremium, contenido: contenidoPremium ?? crearContenidoPremium() }));
   app.use('/api', api);
 
   // Banderas (imágenes SVG del paquete flag-icons; cambian muy poco, se guardan 30 días en caché)

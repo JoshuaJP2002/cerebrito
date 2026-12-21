@@ -6,7 +6,7 @@ import vm from 'node:vm';
 
 const ctx = { window: {} };
 vm.createContext(ctx);
-vm.runInContext(fs.readFileSync(new URL('../public/js/estudio-datos.js', import.meta.url), 'utf8'), ctx);
+vm.runInContext(fs.readFileSync(new URL('../server/contenido/estudio-datos.js', import.meta.url), 'utf8'), ctx);
 const MATERIAS = [...ctx.window.ESTUDIO];
 const MARCA = /\{([^}|]+)(?:\|([^}]+))?\}/g;
 
@@ -51,7 +51,7 @@ describe('estudio', () => {
 });
 
 describe('estudio en inglés', () => {
-  vm.runInContext(fs.readFileSync(new URL('../public/js/estudio-en.js', import.meta.url), 'utf8'), ctx);
+  vm.runInContext(fs.readFileSync(new URL('../server/contenido/estudio-en.js', import.meta.url), 'utf8'), ctx);
   const EN = ctx.window.ESTUDIO_EN;
   // Libros que se traducen tal cual (los otros dos se reemplazan: Lengua → English, Inglés → Spanish)
   const TRADUCIDOS = ['matematicas', 'naturales', 'mundo'];

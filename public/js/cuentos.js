@@ -84,7 +84,7 @@ window.CerebritoCuentos = function crearCuentos(ctx) {
     }
     return [...vistas.keys()];
   };
-  const minutos = h => Math.max(1, Math.round(h.paginas.reduce((n, p) => n + textoPlano(p.texto).split(/\s+/).length, 0) / 90));
+  const minutos = h => h.min ?? Math.max(1, Math.round(h.paginas.reduce((n, p) => n + textoPlano(p.texto).split(/\s+/).length, 0) / 90));
 
   // ---------- Portada (100 % CSS + emojis: no usa dibujos de nadie) ----------
   function portada(h, { grande = false } = {}) {
@@ -185,6 +185,8 @@ window.CerebritoCuentos = function crearCuentos(ctx) {
     const h = HISTORIAS.find(x => x.id === id);
     if (!h) { location.hash = '#/cuentos'; return; }
     if (bloqueado(h)) return mostrarPremium(h);
+    // Los textos Premium no vienen en la página: se piden al servidor (solo los entrega con Premium)
+    if (h.protegido) return traerProtegido(h).then(ok => { if (ok && location.hash.includes(h.id)) abrir(id); });
     const guardado = leer()[id];
     const pagina = guardado && !guardado.leido ? Math.min(guardado.pagina || 0, h.paginas.length - 1) : 0;
     actual = { h, pagina };
@@ -192,6 +194,24 @@ window.CerebritoCuentos = function crearCuentos(ctx) {
     document.title = `${h.titulo} · Cerebrito`;
     pintarLector();
     window.scrollTo({ top: 0 });
+  }
+
+  async function traerProtegido(h) {
+    $('#cuentos').innerHTML = `<div class="loading">${L('Abriendo el cuento', 'Opening the story')}<span class="dots"></span></div>`;
+    try {
+      const r = await fetch(`/api/contenido/cuento/${encodeURIComponent(h.id)}${EN ? '?lang=en' : ''}`,
+        { credentials: 'same-origin', headers: EN ? { 'X-Idioma': 'en' } : {} });
+      if (r.status === 401 || r.status === 403) { mostrarPremium(h); return false; }
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      const c = await r.json();
+      Object.assign(h, { paginas: c.paginas, moraleja: c.moraleja, preguntas: c.preguntas });
+      delete h.protegido;
+      return true;
+    } catch {
+      $('#cuentos').innerHTML = `<div class="empty"><p>${L('No se pudo abrir el cuento. Revisa tu conexión e intenta de nuevo.', 'The story could not open. Check your connection and try again.')}</p>
+        <a class="cu-flecha principal" href="#/cuentos">${L('← Biblioteca', '← Library')}</a></div>`;
+      return false;
+    }
   }
 
   function pintarLector() {

@@ -198,8 +198,28 @@ window.CerebritoEstudio = function crearEstudio(ctx) {
   const porVista = () => (doble() ? 2 : 1);
   const totalHojas = u => u.paginas.length + 1;            // +1 = página del quiz
 
+  async function traerProtegida(m, u) {
+    $('#estudio').innerHTML = `<div class="loading">${L('Abriendo la unidad', 'Opening the unit')}<span class="dots"></span></div>`;
+    try {
+      const r = await fetch(`/api/contenido/estudio/${encodeURIComponent(m.id)}/${encodeURIComponent(u.id)}${EN ? '?lang=en' : ''}`,
+        { credentials: 'same-origin', headers: EN ? { 'X-Idioma': 'en' } : {} });
+      if (r.status === 401 || r.status === 403) { mostrarPremium(m, u); return false; }
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      const completa = await r.json();
+      Object.assign(u, { paginas: completa.paginas, quiz: completa.quiz });
+      delete u.protegido;
+      return true;
+    } catch {
+      $('#estudio').innerHTML = `<div class="es-indice tema-${m.color}"><a class="es-volver" href="#/estudio/${m.id}">← ${esc(m.nombre)}</a>
+        <p class="es-desc">${L('No se pudo abrir la unidad. Revisa tu conexión e intenta de nuevo.', 'The unit could not open. Check your connection and try again.')}</p></div>`;
+      return false;
+    }
+  }
+
   function abrirUnidad(m, u) {
     if (bloqueada(m, u)) return mostrarPremium(m, u);
+    // Las unidades Premium no vienen en la página: se piden al servidor (solo las entrega con Premium)
+    if (u.protegido) return traerProtegida(m, u).then(ok => { if (ok && location.hash.includes(u.id)) abrirUnidad(m, u); });
     const d = progreso().unidades[`${m.id}/${u.id}`] || {};
     const pagina = d.completada ? 0 : Math.min(d.pagina || 0, totalHojas(u) - 1);
     // Las opciones del quiz se mezclan cada vez que se abre la unidad
