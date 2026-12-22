@@ -1212,10 +1212,9 @@ html:has(.ventana[open]) { overflow: hidden; }
 }
 
 /* =========================================================
-   Menú hamburguesa (pantallas de 1100 px o menos)
+   Menú hamburguesa (en todas las pantallas: computadora y celular)
    ========================================================= */
-.menu-btn { display: none; }
-@media (max-width: 1100px) {
+@media all {
   .topbar { position: sticky; gap: .5rem; padding-inline: 1rem; }
   .brand-name { display: inline; font-size: 1.25rem; }
   .topbar-der { gap: .5rem; }
@@ -1250,6 +1249,13 @@ html:has(.ventana[open]) { overflow: hidden; }
   html[data-tema="noche"] .topbar .nav a { color: #F3F0FF; }
   html[data-tema="noche"] .topbar .nav a.active { background: #F3F0FF; color: #3E3A56; }
   html[data-tema="noche"] .menu-btn { background: #F3F0FF; }
+
+  /* Etiqueta ⭐ Premium en las secciones que son solo para Premium */
+  .topbar .nav a .nav-premium {
+    margin-left: auto; padding: .15rem .55rem; border-radius: 999px; font-size: .75rem; font-weight: 800;
+    background: linear-gradient(135deg, #FFE08A, #FFC24B); color: #5A3E00; white-space: nowrap;
+  }
+  html[data-tema="noche"] .topbar .nav a .nav-premium { color: #5A3E00; }
 }
 @media (max-width: 360px) { .brand-name { display: none; } }
 @keyframes menu-entrar { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }

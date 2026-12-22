@@ -1,7 +1,7 @@
 /* =========================================================
-   Cerebrito — menú hamburguesa (celulares y tabletas)
-   En pantallas angostas el menú se esconde detrás del botón ☰.
-   Se cierra al elegir una sección, con Esc, al tocar fuera o al girar a pantalla ancha.
+   Cerebrito — menú hamburguesa (computadora, tableta y celular)
+   El menú se esconde detrás del botón ☰ en todas las pantallas.
+   Se cierra al elegir una sección, con Esc, al tocar fuera o al cambiar el tamaño.
    ========================================================= */
 (() => {
   'use strict';
@@ -9,8 +9,7 @@
   const menu = document.getElementById('menu-principal');
   const barra = document.querySelector('.topbar');
   if (!boton || !menu || !barra) return;
-  const ANGOSTA = window.matchMedia('(max-width: 1100px)');
-  const L = window.L || (es => es);
+    const L = window.L || (es => es);
 
   const abierto = () => barra.classList.contains('menu-abierto');
 
@@ -34,5 +33,4 @@
   document.addEventListener('click', e => { if (abierto() && !barra.contains(e.target)) cerrar(); });
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && abierto()) cerrar({ devolverFoco: true }); });
   window.addEventListener('hashchange', () => cerrar());
-  ANGOSTA.addEventListener('change', () => cerrar());
 })();
