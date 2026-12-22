@@ -82,7 +82,7 @@ window.CerebritoChat = function crearChat({ $, esc, toast = () => {}, hablar = n
     contenedor().innerHTML = `
       <div class="ch">
         <header class="ch-cabeza">
-          <h1>🎤 ${L('Habla con Cerebrito', 'Talk with Cerebrito')}</h1>
+          <h1><span class="titulo-ico" aria-hidden="true"><svg class="ico"><use href="#i-hablar"/></svg></span>${L('Habla con Cerebrito', 'Talk with Cerebrito')}</h1>
           <span class="ch-perfil">${esc(p.avatar)} ${esc(p.nombre)}</span>
           <span class="ch-contador" id="ch-contador"></span>
         </header>

@@ -85,7 +85,8 @@ window.CerebritoEstudio = function crearEstudio(ctx) {
 
     $('#estudio').innerHTML = `
       <div class="panel-head">
-        <h1>${L('📚 Estudio', '📚 Study')}</h1>
+        <span class="titulo-ico" aria-hidden="true"><svg class="ico"><use href="#i-estudio"/></svg></span>
+        <h1>${L('Estudio', 'Study')}</h1>
         <p class="hero-sub">${L('Las materias básicas explicadas paso a paso, de lo más fácil a lo más difícil. Toca un libro para abrirlo.', 'The core school subjects explained step by step, from easiest to hardest. Tap a book to open it.')}</p>
       </div>
       ${seguir ? `

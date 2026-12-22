@@ -506,7 +506,8 @@ window.CerebritoJuegos = function crearJuegos({ $, esc, getJSON, estado, palabra
     const p = leerProgreso();
     contenedor().innerHTML = `
       <div class="panel-head">
-        <h1>${L('🎮 Juegos de palabras', '🎮 Word games')}</h1>
+        <span class="titulo-ico" aria-hidden="true"><svg class="ico"><use href="#i-juegos"/></svg></span>
+        <h1>${L('Juegos de palabras', 'Word games')}</h1>
         <p class="hero-sub">${L('Juega, aprende palabras nuevas y gana XP para subir de nivel.', 'Play, learn new words and earn XP to level up.')}</p>
       </div>
       ${tarjetaNivel()}

@@ -240,10 +240,10 @@ button.pill:hover { background: var(--superficie); border-color: var(--marca-bor
 /* De noche, los controles del inicio son de vidrio oscuro */
 html[data-tema="noche"] .view .hero .mode-badge { background: rgba(255, 255, 255, .08); border-color: rgba(255, 255, 255, .12); color: #CFC9EA; }
 html[data-tema="noche"] .view .hero .control-label { color: #A9A3C9; }
-html[data-tema="noche"] .view .hero .segmented { background: rgba(255, 255, 255, .07); border-color: rgba(255, 255, 255, .12); box-shadow: none; }
-html[data-tema="noche"] .view .hero .segmented button { color: #CFC9EA; }
-html[data-tema="noche"] .view .hero .segmented button:hover { background: rgba(255, 255, 255, .08); color: #fff; }
-html[data-tema="noche"] .view .hero .segmented button.active { background: #fff; color: var(--marca); }
+html[data-tema="noche"] .view .segmented { background: rgba(255, 255, 255, .07); border-color: rgba(255, 255, 255, .12); box-shadow: none; }
+html[data-tema="noche"] .view .segmented button { color: #CFC9EA; }
+html[data-tema="noche"] .view .segmented button:hover { background: rgba(255, 255, 255, .08); color: #fff; }
+html[data-tema="noche"] .view .segmented button.active { background: #fff; color: var(--marca); }
 html[data-tema="noche"] .view .hero .btn-soft { background: rgba(255, 255, 255, .08); border-color: rgba(255, 255, 255, .14); color: #EDEAFF; box-shadow: none; }
 html[data-tema="noche"] .view .hero .btn-soft:hover { background: rgba(255, 255, 255, .14); color: #fff; border-color: rgba(255, 255, 255, .28); }
 html[data-tema="noche"] .view .hero .pill { background: rgba(255, 255, 255, .08); border-color: rgba(255, 255, 255, .14); color: #EDEAFF; }
@@ -399,4 +399,145 @@ main > .view:not([hidden]) { animation: vista-entrar .4s var(--curva) both; }
   .mascota-svg .masc-ojos, .badge .ico, .mode-badge .punto, html[data-tema="noche"]::before, .icon-btn.fav.on .ico { animation: none !important; }
   html[data-tema="noche"]::after { display: none; }
   .btn-primary, .btn-soft, .icon-btn, .mini-btn, .search, .topbar .nav a, .topbar .tema-btn, .topbar .cuenta-btn, .topbar .menu-btn { transition: none; }
+}
+
+/* =========================================================
+   FASE 2 — el mismo estilo en todas las secciones
+   ========================================================= */
+
+/* ---------- Cabeceras de sección ---------- */
+.panel-head h1, #view-paises .hero h1 { font-size: clamp(1.9rem, 5vw, 2.8rem); letter-spacing: -.03em; line-height: 1.1; max-width: none; }
+.titulo-ico {
+  display: inline-grid; place-items: center; width: 3rem; height: 3rem; margin: 0 auto .8rem; border-radius: 16px;
+  background: var(--marca-suave); color: var(--marca); border: 1px solid var(--marca-borde);
+  box-shadow: 0 10px 24px -14px rgba(124, 92, 230, .7);
+}
+.titulo-ico .ico { width: 1.45rem; height: 1.45rem; }
+.view:not([hidden]) .titulo-ico { animation: icono-aparecer .6s var(--curva-rebote) both; }
+@keyframes icono-aparecer { from { opacity: 0; transform: scale(.6) rotate(-12deg); } to { opacity: 1; transform: none; } }
+html[data-tema="noche"] .titulo-ico { background: rgba(166, 143, 255, .16); color: #CBBDFF; border-color: rgba(166, 143, 255, .3); box-shadow: none; }
+.view:not([hidden]) > .panel-head > :nth-child(2) { animation-delay: .05s; }
+.view:not([hidden]) > .panel-head > :nth-child(3) { animation-delay: .1s; }
+.view:not([hidden]) > .panel-head > :nth-child(4) { animation-delay: .15s; }
+
+/* ---------- Tarjetas: blancas, borde fino, se levantan al pasar ---------- */
+:is(.mini-card, .pais-card, .empty, .jg-nivel, .jg-panel, .jg-tarjeta, .ct-tarjeta, .pr-ya, .pr-beneficios li,
+    .es-materia, .ch-mensajes, .ch-historial, .footer-panel, .idea-pais) {
+  border: 1px solid var(--borde);
+}
+:is(.mini-card, .pais-card, .jg-tarjeta, .es-materia) {
+  transition: transform .3s var(--curva), box-shadow .3s var(--curva), border-color .2s;
+}
+:is(.mini-card, .pais-card, .jg-tarjeta, .es-materia):hover {
+  transform: translateY(-4px); box-shadow: var(--sombra-2); border-color: var(--marca-borde);
+}
+:is(.mini-card, .pais-card, .jg-tarjeta, .es-materia):active { transform: translateY(-1px) scale(.99); }
+.mini-card, .jg-tarjeta, .es-materia, .ct-tarjeta, .ch-mensajes, .ch-historial { border-radius: 22px; }
+.grid > .mini-card:nth-child(n) { border-top: 1px solid var(--borde); }
+.grid > .mini-card:hover { border-top-color: var(--marca-borde); }
+
+/* Las listas de tarjetas aparecen en cascada */
+:is(.grid, .paises-grid, .jg-lista, .es-materias, .pr-beneficios, .cu-estante) > * { animation: subir .5s var(--curva) both; }
+:is(.grid, .paises-grid, .jg-lista, .es-materias, .pr-beneficios, .cu-estante) > :nth-child(2) { animation-delay: .04s; }
+:is(.grid, .paises-grid, .jg-lista, .es-materias, .pr-beneficios, .cu-estante) > :nth-child(3) { animation-delay: .08s; }
+:is(.grid, .paises-grid, .jg-lista, .es-materias, .pr-beneficios, .cu-estante) > :nth-child(4) { animation-delay: .12s; }
+:is(.grid, .paises-grid, .jg-lista, .es-materias, .pr-beneficios, .cu-estante) > :nth-child(5) { animation-delay: .16s; }
+:is(.grid, .paises-grid, .jg-lista, .es-materias, .pr-beneficios, .cu-estante) > :nth-child(6) { animation-delay: .2s; }
+:is(.grid, .paises-grid, .jg-lista, .es-materias, .pr-beneficios, .cu-estante) > :nth-child(7) { animation-delay: .24s; }
+:is(.grid, .paises-grid, .jg-lista, .es-materias, .pr-beneficios, .cu-estante) > :nth-child(n+8) { animation-delay: .28s; }
+
+/* ---------- Chips, filtros, letras y pestañas: un solo estilo ---------- */
+.chip, .letter, .pais-indice a, .idea-pais, .volver, .es-volver, .cu-volver {
+  background: var(--superficie); color: var(--tinta); border: 1px solid var(--borde); box-shadow: none;
+  transition: background .2s, color .2s, border-color .2s, transform .2s var(--curva);
+}
+.chip:hover, .letter:hover, .pais-indice a:hover, .idea-pais:hover, .volver:hover, .es-volver:hover, .cu-volver:hover {
+  background: var(--superficie); border-color: var(--marca-borde); color: var(--marca); transform: translateY(-1px);
+}
+.chip.on, .letter.on { background: var(--marca-suave); border-color: var(--marca-borde); color: var(--marca); }
+.letter.on { background: var(--marca); border-color: var(--marca); color: #fff; }
+
+.explorar-modos, .ct-pestanas {
+  background: rgba(255, 255, 255, .72); border: 1px solid var(--borde); box-shadow: var(--sombra-1);
+  backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+}
+.explorar-modos a, .ct-pestanas button { color: var(--tinta-suave); transition: background .25s var(--curva), color .2s, box-shadow .25s; }
+.explorar-modos a:hover { background: rgba(124, 92, 230, .06); color: var(--tinta); }
+.explorar-modos a.on, .ct-pestanas button.on { background: var(--superficie); color: var(--marca); box-shadow: 0 1px 2px rgba(30, 22, 70, .08), 0 4px 12px -6px rgba(124, 92, 230, .45); }
+
+/* Etiquetas Gratis / Premium */
+.jg-etiqueta { letter-spacing: .03em; }
+.jg-etiqueta.gratis { background: #E9FBF3; color: #1F7A51; border: 1px solid #C6EEDB; }
+.jg-etiqueta.premium, .pr-cabeza .jg-etiqueta { background: #FFF4D9; color: #8A5A00; border: 1px solid #FBE2A6; }
+
+/* ---------- Juegos ---------- */
+.jg-stats li { background: var(--superficie-2); border: 1px solid var(--borde); }
+
+/* ---------- Estudio ---------- */
+.es-materia > span:first-child { display: grid; place-items: center; width: 2.6rem; height: 2.6rem; border-radius: 12px; background: var(--superficie-2); font-size: 1.35rem; }
+.es-materia em { color: var(--marca); }
+
+/* ---------- Cuentos ---------- */
+.cu-contador { color: var(--tinta-suave); }
+.cu-estante-titulo { letter-spacing: -.02em; }
+
+/* ---------- Hablar con Cerebrito ---------- */
+.ch { grid-template-columns: minmax(0, 1fr); }
+.ch-cabeza h1 { display: flex; align-items: center; gap: .7rem; letter-spacing: -.03em; min-width: 0; }
+@media (max-width: 600px) { .ch-cabeza h1 { font-size: 1.45rem; flex-basis: 100%; } }
+.ch-cabeza h1 .titulo-ico { width: 2.6rem; height: 2.6rem; margin: 0; flex-shrink: 0; }
+.ch-cabeza h1 .titulo-ico .ico { width: 1.25rem; height: 1.25rem; }
+.ch-perfil { border: 1px solid var(--borde); box-shadow: none; }
+.ch-contador { border: 1px solid #C6EEDB; background: #E9FBF3; color: #1F7A51; }
+.ch-contador.pocas { border-color: #FBE2A6; }
+.ch-mensajes { box-shadow: var(--sombra-2); }
+.ch-msj { animation: subir .35s var(--curva) both; }
+.ch-msj.cerebrito p { background: var(--marca-suave); }
+.ch-msj.persona p { background: #FFEEF3; }
+.ch-ejemplo { border: 1px solid var(--marca-borde); background: var(--superficie); color: var(--marca); font-weight: 700; transition: background .2s, color .2s, transform .2s var(--curva); }
+.ch-ejemplo:hover { background: var(--marca); color: #fff; border-color: var(--marca); transform: translateY(-1px); }
+.ch-entrada input { border: 1px solid var(--borde); box-shadow: var(--sombra-1); transition: border-color .2s, box-shadow .2s; }
+.ch-entrada input:focus { border-color: var(--marca-borde); box-shadow: var(--sombra-1), var(--anillo); }
+.ch-mic { background: var(--marca); box-shadow: 0 10px 24px -10px rgba(124, 92, 230, .9); transition: transform .2s var(--curva), background .2s; }
+.ch-mic:hover { background: var(--marca-hover); transform: scale(1.05); }
+.ch-mic.escuchando { background: #E5484D; }
+.ch-abrir { background: var(--superficie-2); border: 1px solid var(--borde); }
+.ch-abrir:hover { background: var(--marca-suave); border-color: var(--marca-borde); }
+.ch-borrar { background: #FFF1F2; border: 1px solid #FFD9DD; }
+html[data-tema="noche"] .ch-contador { color: #1F7A51; }
+html[data-tema="noche"] .cu-contador { color: #C9C3E6; }
+
+/* ---------- Cuenta y Premium ---------- */
+.ct-tarjeta { box-shadow: var(--sombra-2); }
+.ct-datos div, .ct-form-perfil { background: var(--superficie-2); border: 1px solid var(--borde); }
+.ct-avatar { background: #FFF6E3; box-shadow: inset 0 0 0 1px rgba(242, 190, 90, .25); }
+.ct-campo input, .ct-form input, .ct-form select { border-width: 1px; transition: border-color .2s, box-shadow .2s; }
+.ct-campo input:focus, .ct-form input:focus { border-color: var(--marca-borde); box-shadow: var(--anillo); outline: none; }
+.pr-plan { border-width: 1px; box-shadow: var(--sombra-1); transition: transform .3s var(--curva), box-shadow .3s; }
+.pr-plan:hover { transform: translateY(-4px); box-shadow: var(--sombra-2); }
+.pr-plan.destacado { border: 2px solid var(--marca); box-shadow: 0 20px 44px -20px rgba(124, 92, 230, .55); }
+.pr-beneficios li { box-shadow: var(--sombra-1); }
+
+/* ---------- Pie de página ---------- */
+.footer-panel { box-shadow: var(--sombra-1); }
+.footer-btn { border: 1px solid var(--borde); background: var(--superficie); transition: transform .2s var(--curva), border-color .2s, color .2s; }
+.footer-btn:hover { background: var(--superficie); border-color: var(--marca-borde); color: var(--marca); }
+.footer-col a:hover { color: var(--marca); }
+html[data-tema="noche"] .footer-panel { border-color: rgba(255, 255, 255, .08); }
+html[data-tema="noche"] .footer-col a:hover { color: #CBBDFF; }
+
+/* ---------- Noche: chips y pestañas que están sobre el cielo ---------- */
+html[data-tema="noche"] .view :is(.chips, .cu-filtros, .pais-indice, .alphabet) > :is(.chip, .letter, a, button):not(.on) {
+  background: rgba(255, 255, 255, .08); border-color: rgba(255, 255, 255, .14); color: #E9E6FA;
+}
+html[data-tema="noche"] .view :is(.chips, .cu-filtros, .pais-indice, .alphabet) > :is(.chip, .letter, a, button):not(.on):hover {
+  background: rgba(255, 255, 255, .14); border-color: rgba(255, 255, 255, .28); color: #fff;
+}
+html[data-tema="noche"] .view .explorar-modos { background: rgba(255, 255, 255, .07); border-color: rgba(255, 255, 255, .12); box-shadow: none; }
+html[data-tema="noche"] .view .explorar-modos a:not(.on) { color: #CFC9EA; }
+
+@media (prefers-reduced-motion: reduce) {
+  .view:not([hidden]) .titulo-ico, .ch-msj,
+  :is(.grid, .paises-grid, .jg-lista, .es-materias, .pr-beneficios, .cu-estante) > * { animation: none !important; }
+  :is(.mini-card, .pais-card, .jg-tarjeta, .es-materia, .pr-plan, .chip, .letter) { transition: none; }
 }

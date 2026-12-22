@@ -116,7 +116,8 @@ window.CerebritoCuentos = function crearCuentos(ctx) {
 
     $('#cuentos').innerHTML = `
       <div class="panel-head">
-        <h1>${L('📖 Cuentos', '📖 Stories')}</h1>
+        <span class="titulo-ico" aria-hidden="true"><svg class="ico"><use href="#i-cuentos"/></svg></span>
+        <h1>${L('Cuentos', 'Stories')}</h1>
         <p class="hero-sub">${L('Historias clásicas y originales para leer, escuchar y aprender palabras nuevas.', 'Classic and original stories to read, listen to and learn new words.')}</p>
         <p class="cu-contador">${L(`📚 Has leído <strong>${leidos}</strong> de ${HISTORIAS.length} cuentos`, `📚 You have read <strong>${leidos}</strong> of ${HISTORIAS.length} stories`)}</p>
       </div>
