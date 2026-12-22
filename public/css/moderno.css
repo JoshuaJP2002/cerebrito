@@ -215,6 +215,10 @@ html[data-tema="noche"] .topbar .nav a .nav-premium { background: rgba(255, 210,
 .search .btn-primary { padding: .7rem 1.3rem; }
 .search .btn-primary .ico { width: 1.05rem; height: 1.05rem; }
 .suggestions { border: 1px solid var(--borde); box-shadow: var(--sombra-2); }
+/* Las animaciones de entrada crean "capas"; el buscador (y su lista de sugerencias)
+   tiene que quedar por encima de los botones que vienen debajo. */
+.search { z-index: 30; }
+.suggestions { background: var(--superficie); }
 
 /* ¿Para quién es la definición? — interruptor de tres opciones */
 .control-label { font-size: .78rem; letter-spacing: .04em; text-transform: uppercase; color: var(--tinta-suave); }
