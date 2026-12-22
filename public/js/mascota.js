@@ -144,7 +144,7 @@ window.Mascota = (() => {
     </g>
     <ellipse cx="41" cy="73" rx="5.5" ry="3.2" fill="${C.rubor}" opacity=".5"/>
     <ellipse cx="79" cy="73" rx="5.5" ry="3.2" fill="${C.rubor}" opacity=".5"/>
-    ${ojos(estado)}
+    <g class="masc-ojos">${ojos(estado)}</g>
     ${boca(estado)}
     ${brazos(estado, 'frente')}
     <g class="masc-birrete">

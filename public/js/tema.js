@@ -56,7 +56,7 @@
     const btn = document.getElementById('tema-btn');
     if (btn) {
       const noche = tema === 'noche';
-      btn.textContent = noche ? '☀️' : '🌙';
+      btn.innerHTML = `<svg class="ico" aria-hidden="true"><use href="#i-${noche ? 'sol' : 'luna'}"/></svg>`;
       btn.setAttribute('aria-label', noche ? L('Cambiar a modo día', 'Switch to day mode') : L('Cambiar a modo noche', 'Switch to night mode'));
       btn.title = noche ? L('Modo día', 'Day mode') : L('Modo noche', 'Night mode');
       btn.setAttribute('aria-pressed', String(noche));
@@ -75,10 +75,19 @@
   // 3) El botón de la barra superior.
   document.addEventListener('DOMContentLoaded', () => {
     aplicar(raiz.dataset.tema);
-    document.getElementById('tema-btn')?.addEventListener('click', () => {
+    const boton = document.getElementById('tema-btn');
+    boton?.addEventListener('click', () => {
       const nuevo = raiz.dataset.tema === 'noche' ? 'dia' : 'noche';
       try { localStorage.setItem(CLAVE, JSON.stringify({ tema: nuevo, hasta: proximoCambio() })); } catch { /* sin almacenamiento */ }
-      aplicar(nuevo);
+      // El nuevo tema se abre como un círculo desde el botón (en navegadores que lo permiten)
+      const calma = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      if (!document.startViewTransition || calma) return aplicar(nuevo);
+      const r = boton.getBoundingClientRect();
+      raiz.style.setProperty('--vt-x', `${r.left + r.width / 2}px`);
+      raiz.style.setProperty('--vt-y', `${r.top + r.height / 2}px`);
+      raiz.classList.add('cambiando-tema');
+      const t = document.startViewTransition(() => aplicar(nuevo));
+      t.finished.finally(() => raiz.classList.remove('cambiando-tema'));
     });
   });
 

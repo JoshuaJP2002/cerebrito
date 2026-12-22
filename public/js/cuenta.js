@@ -59,12 +59,13 @@ window.CerebritoCuenta = function crearCuenta(ctx) {
     return { ok: res.ok, status: res.status, body };
   }
 
+  const ICONO_USUARIO = '<svg class="ico" aria-hidden="true"><use href="#i-usuario"/></svg>';
   const pintarBoton = () => {
     const b = $('#cuenta-btn');
     if (!b) return;
     if (sesion.perfil) { b.textContent = sesion.perfil.avatar; b.setAttribute('aria-label', `${L('Cuenta', 'Account')}: ${sesion.perfil.nombre}`); b.title = sesion.perfil.nombre; }
-    else if (sesion.usuario) { b.textContent = '👤'; b.setAttribute('aria-label', L('Elegir perfil', 'Choose a profile')); b.title = L('Elegir perfil', 'Choose a profile'); }
-    else { b.textContent = '👤'; b.setAttribute('aria-label', L('Entrar o crear cuenta', 'Sign in or create an account')); b.title = L('Entrar', 'Sign in'); }
+    else if (sesion.usuario) { b.innerHTML = ICONO_USUARIO; b.setAttribute('aria-label', L('Elegir perfil', 'Choose a profile')); b.title = L('Elegir perfil', 'Choose a profile'); }
+    else { b.innerHTML = ICONO_USUARIO; b.setAttribute('aria-label', L('Entrar o crear cuenta', 'Sign in or create an account')); b.title = L('Entrar', 'Sign in'); }
     b.classList.toggle('con-sesion', Boolean(sesion.usuario));
   };
 

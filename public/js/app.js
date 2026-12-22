@@ -6,6 +6,8 @@
    ========================================================= */
 (() => {
   'use strict';
+  // Ícono de línea del conjunto de index.html (#i-…)
+  const ico = n => `<svg class="ico" aria-hidden="true"><use href="#i-${n}"/></svg>`;
 
   // ---------- Configuración ----------
   // Si publicas el frontend en otro dominio (ej. GitHub Pages), define antes de este script:
@@ -145,7 +147,7 @@
     if (sonando) {
       boton.dataset.original = boton.innerHTML;
       boton.dataset.etiqueta = boton.getAttribute('aria-label') || '';
-      boton.innerHTML = boton.matches('.icon-btn, .jg-escuchar') ? '⏹️' : L('⏹️ Detener', '⏹️ Stop');
+      boton.innerHTML = boton.matches('.icon-btn') ? ico('detener') : boton.matches('.jg-escuchar') ? '⏹️' : boton.matches('.mini-btn') ? `${ico('detener')}<span>${L('Detener', 'Stop')}</span>` : L('⏹️ Detener', '⏹️ Stop');
       boton.setAttribute('aria-label', L('Detener el audio', 'Stop the audio'));
       boton.classList.add('sonando');
       boton.setAttribute('aria-pressed', 'true');
@@ -345,9 +347,11 @@
   function renderMode() {
     if (!els.modeBadge) return;
     const palabras = `${numero(state.total)} ${L('palabras', 'words')}`;
-    els.modeBadge.textContent = state.modo === 'servidor'
-      ? (state.ia ? `🤖 ${palabras} · ${L('IA activa', 'AI on')}` : `🗄️ ${palabras}`)
-      : `📦 ${L('Modo sin servidor', 'Offline mode')} · ${palabras}`;
+    // Un puntito "en vivo" + el número de palabras (solo números y textos fijos: seguro para innerHTML)
+    const texto = state.modo === 'servidor'
+      ? (state.ia ? `${palabras} · ${L('IA activa', 'AI on')}` : palabras)
+      : `${L('Modo sin servidor', 'Offline mode')} · ${palabras}`;
+    els.modeBadge.innerHTML = `<span class="punto ${state.modo === 'servidor' ? '' : 'apagado'}" aria-hidden="true"></span>${esc(texto)}`;
     els.count.textContent = state.total;
   }
 
@@ -382,11 +386,11 @@
   function favButton(word) {
     const on = isFav(word);
     return `<button class="icon-btn fav ${on ? 'on' : ''}" data-fav="${esc(word)}" aria-pressed="${on}"
-      aria-label="${on ? L('Quitar de favoritos', 'Remove from favorites') : L('Agregar a favoritos', 'Add to favorites')}">${on ? '💖' : '🤍'}</button>`;
+      aria-label="${on ? L('Quitar de favoritos', 'Remove from favorites') : L('Agregar a favoritos', 'Add to favorites')}">${ico('corazon')}</button>`;
   }
 
   function definitionBlock(kind, def, example, w) {
-    const title = kind === 'kids' ? L('🧒 Para niños y jóvenes', '🧒 For kids and teens') : L('🧑 Para adultos', '🧑 For adults');
+    const title = kind === 'kids' ? L('Para niños y jóvenes', 'For kids and teens') : L('Para adultos', 'For adults');
     // Texto listo para pegar: "mariposa (sustantivo femenino): definición\nEjemplo: ..."
     const textoCopiar = `${w.palabra}${w.tipo ? ` (${w.tipo})` : ''}: ${def}${example ? `\n${L('Ejemplo', 'Example')}: ${example}` : ''}`;
     return `
@@ -395,8 +399,8 @@
         <p>${esc(def)}</p>
         ${example ? `<p class="example"><span>${L('Ejemplo:', 'Example:')}</span> ${esc(example)}</p>` : ''}
         <div class="def-actions">
-          <button class="mini-btn" data-speak="${esc(def)}" data-lang="${VOZ}">${L('🔊 Escuchar', '🔊 Listen')}</button>
-          <button class="mini-btn" data-copy="${esc(textoCopiar)}" aria-label="${kind === 'kids' ? L('Copiar la definición para niños y jóvenes', 'Copy the definition for kids and teens') : L('Copiar la definición para adultos', 'Copy the definition for adults')}">${L('📋 Copiar', '📋 Copy')}</button>
+          <button class="mini-btn" data-speak="${esc(def)}" data-lang="${VOZ}">${ico('sonido')}<span>${L('Escuchar', 'Listen')}</span></button>
+          <button class="mini-btn" data-copy="${esc(textoCopiar)}" aria-label="${kind === 'kids' ? L('Copiar la definición para niños y jóvenes', 'Copy the definition for kids and teens') : L('Copiar la definición para adultos', 'Copy the definition for adults')}">${ico('copiar')}<span>${L('Copiar', 'Copy')}</span></button>
         </div>
       </div>`;
   }
@@ -424,14 +428,14 @@
   function translationsBlock(trad) {
     const t = (trad && trad[TRAD.code]) || '—';
     return `
-      <section class="translations"><h3>${L('🌍 Traducción', '🌍 Translation')}</h3>
+      <section class="translations"><h3>${L('Traducción', 'Translation')}</h3>
         <ul class="trans-list"><li>
           <span class="flag" aria-hidden="true">${TRAD.bandera}</span>
           <span class="trans-text">
             <span class="lang">${TRAD.nombre}</span>
             <strong lang="${TRAD.code}">${esc(t)}</strong>
           </span>
-          <button class="icon-btn small" data-speak="${esc(t)}" data-lang="${TRAD.voz}" aria-label="${L('Escuchar en', 'Listen in')} ${TRAD.nombre}">🔊</button>
+          <button class="icon-btn small" data-speak="${esc(t)}" data-lang="${TRAD.voz}" aria-label="${L('Escuchar en', 'Listen in')} ${TRAD.nombre}">${ico('sonido')}</button>
         </li></ul>
       </section>`;
   }
@@ -466,9 +470,9 @@
             <p class="word-meta"><span class="tag">${esc(w.tipo)}</span><span class="syll">${esc(w.silabas)}</span></p>
           </div>
           <div class="word-actions">
-            <button class="icon-btn" data-speak="${esc(w.palabra)}" data-lang="${VOZ}" aria-label="${L('Escuchar la palabra', 'Listen to the word')}">🔊</button>
+            <button class="icon-btn" data-speak="${esc(w.palabra)}" data-lang="${VOZ}" aria-label="${L('Escuchar la palabra', 'Listen to the word')}">${ico('sonido')}</button>
             ${favButton(w.palabra)}
-            <button class="icon-btn" data-share="${esc(w.palabra)}" aria-label="${L('Copiar enlace de esta palabra', 'Copy a link to this word')}">🔗</button>
+            <button class="icon-btn" data-share="${esc(w.palabra)}" aria-label="${L('Copiar enlace de esta palabra', 'Copy a link to this word')}">${ico('enlace')}</button>
           </div>
         </header>
         ${avisoTildeBlock(aviso, w)}
@@ -647,7 +651,7 @@
       const hola = window.Mascota ? window.Mascota.saludoDelDia() : L('¡Hola!', 'Hi!');
       els.result.innerHTML = c.word
         ? mascota('saludo', `${hola} ${L('Soy <strong>Cerebrito</strong> 🧠 Hoy te enseño esta palabra:', 'I’m <strong>Cerebrito</strong> 🧠 Today I’ll teach you this word:')}`) +
-          wordCard(c.word, L('✨ Palabra del día', '✨ Word of the day'))
+          wordCard(c.word, `${ico('chispa')}${L('Palabra del día', 'Word of the day')}`)
         // Diccionario todavía vacío (al estrenar el de inglés)
         : mascota('saludo', `${hola} ${L('Soy <strong>Cerebrito</strong> 🧠 Busca cualquier palabra y te la explico.', 'I’m <strong>Cerebrito</strong> 🧠 Look up any word and I’ll explain it to you.')}`);
     } else if (c.type === 'word') {
@@ -1083,10 +1087,10 @@
       copiarTexto(d.copy).then(ok => {
         if (!ok) return toast(L('No se pudo copiar 😕 Selecciona el texto y cópialo a mano.', 'Could not copy 😕 Select the text and copy it by hand.'));
         toast(L('Definición copiada 📋', 'Definition copied 📋'));
-        const original = t.textContent;
-        t.textContent = L('✅ ¡Copiado!', '✅ Copied!');
+        const original = t.innerHTML;
+        t.innerHTML = t.matches('.mini-btn') ? `${ico('check')}<span>${L('¡Copiado!', 'Copied!')}</span>` : L('✅ ¡Copiado!', '✅ Copied!');
         t.classList.add('copiado');
-        setTimeout(() => { t.textContent = original; t.classList.remove('copiado'); }, 1800);
+        setTimeout(() => { t.innerHTML = original; t.classList.remove('copiado'); }, 1800);
       });
     } else if (d.speak !== undefined) {
       speak(d.speak, d.lang, t);
