@@ -27,6 +27,7 @@
   <link rel="stylesheet" href="css/cuentos.css">
   <link rel="stylesheet" href="css/estudio.css">
   <link rel="stylesheet" href="css/cuenta.css">
+  <link rel="stylesheet" href="css/chat.css">
   <script src="js/idioma.js"></script>
   <script src="js/tema.js"></script>
 </head>
@@ -46,6 +47,7 @@
       <a href="#/juegos" data-nav="juegos">🎮 <span data-en="Games">Juegos</span></a>
       <a href="#/estudio" data-nav="estudio">📚 <span data-en="Study">Estudio</span></a>
       <a href="#/cuentos" data-nav="cuentos">📖 <span data-en="Stories">Cuentos</span></a>
+      <a href="#/chat" data-nav="chat">🎤 <span data-en="Talk">Hablar</span></a>
       <a href="#/favoritos" data-nav="favoritos">💖 <span data-en="Favorites">Favoritos</span></a>
     </nav>
     <a href="#/cuenta" id="cuenta-btn" class="cuenta-btn" aria-label="Entrar o crear cuenta" title="Entrar" data-en-aria-label="Sign in or create an account" data-en-title="Sign in">👤</a>
@@ -176,6 +178,11 @@
       <div id="cuenta"></div>
     </section>
 
+    <!-- ===== Vista: Habla con Cerebrito ===== -->
+    <section id="view-chat" class="view" hidden>
+      <div id="chat"></div>
+    </section>
+
     <!-- ===== Vista: Premium ===== -->
     <section id="view-premium" class="view" hidden>
       <div id="premium"></div>
@@ -249,6 +256,7 @@
   <script src="js/menu.js"></script>
   <script src="js/cuenta.js"></script>
   <script src="js/premium.js"></script>
+  <script src="js/chat.js"></script>
   <script src="js/app.js"></script>
   <script src="js/anuncios.js"></script>
 </body>

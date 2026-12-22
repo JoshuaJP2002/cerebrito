@@ -12,6 +12,7 @@ import { validarEntrada, OPCIONES_EN } from './validacion.js';
 import { crearRutasCuentas } from './cuentas.js';
 import { crearPagos } from './pagos.js';
 import { crearRutasContenido, crearContenidoPremium } from './contenido.js';
+import { crearRutasChat } from './chat.js';
 import { traducirMensajes } from './textos-en.js';
 import { listaPaises, paisPorCodigo, letraInicial, rectanguloMapa, CARPETA_BANDERAS } from './paises/datos.js';
 
@@ -29,6 +30,7 @@ export function crearApp({
   pagos = {},              // { config, llamarApi } para Paddle (pagos.js)
   contenidoPremium = null, // para las pruebas (contenido.js)
   anuncios = {},           // { cliente: 'ca-pub-…', slot: '…' } de Google AdSense (apagado si falta)
+  chat = {},               // { llamarIA, maxDiaGlobal } para hablar con Cerebrito (chat.js)
   origenesPermitidos = [],
   confiarProxy = false,
   dominioPrincipal = '',   // p. ej. 'holacerebrito.com': las otras direcciones mandan aquí
@@ -94,7 +96,7 @@ export function crearApp({
   // La página no puede usar cámara, micrófono, ubicación, pagos, etc. (aunque alguien lo intente)
   app.use((req, res, next) => {
     // payment: solo el checkout de Paddle (Apple Pay / Google Pay dentro de su ventana)
-    res.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=(self "https://buy.paddle.com" "https://sandbox-buy.paddle.com"), usb=(), serial=(), bluetooth=()');
+    res.set('Permissions-Policy', 'camera=(), microphone=(self), geolocation=(), payment=(self "https://buy.paddle.com" "https://sandbox-buy.paddle.com"), usb=(), serial=(), bluetooth=()');
     next();
   });
 
@@ -318,6 +320,9 @@ export function crearApp({
   requiereSesion = rutasCuentas.requiereSesion;
   app.use('/api/cuentas', crearLimite(limites.cuentas ?? limites.general * 2), rutasCuentas.rutas);
   app.use('/api/pagos', crearLimite(limites.cuentas ?? limites.general * 2), traducirMensajes, rutasPagos.rutas);
+  // Hablar con Cerebrito (Premium)
+  app.use('/api/chat', crearLimite(limites.general), traducirMensajes,
+    crearRutasChat({ sql: db.sql, requierePremium: rutasCuentas.requierePremium, llamarIA: chat.llamarIA ?? null, maxDiaGlobal: chat.maxDiaGlobal }));
   // Textos Premium de Cuentos y Estudio: solo con sesión Premium
   app.use('/api/contenido', crearLimite(limites.general), traducirMensajes,
     crearRutasContenido({ requierePremium: rutasCuentas.requierePremium, contenido: contenidoPremium ?? crearContenidoPremium() }));

@@ -879,7 +879,7 @@
     let hash = '';
     try { hash = decodeURIComponent(location.hash.slice(1)); } catch { hash = ''; }
     const [, view = '', param = ''] = hash.split('/');
-    const known = { '': 'inicio', palabra: 'inicio', buscar: 'inicio', explorar: 'explorar', favoritos: 'favoritos', paises: 'paises', pais: 'pais', juegos: 'juegos', cuentos: 'cuentos', cuento: 'cuentos', estudio: 'estudio', cuenta: 'cuenta', premium: 'premium', restablecer: 'cuenta', verificar: 'cuenta' };
+    const known = { '': 'inicio', palabra: 'inicio', buscar: 'inicio', explorar: 'explorar', favoritos: 'favoritos', paises: 'paises', pais: 'pais', juegos: 'juegos', cuentos: 'cuentos', cuento: 'cuentos', estudio: 'estudio', cuenta: 'cuenta', premium: 'premium', chat: 'chat', restablecer: 'cuenta', verificar: 'cuenta' };
     const v = known[view] || 'inicio';
     // Los invitados solo usan el diccionario y los países: lo demás pide iniciar sesión
     if (cuenta && !cuenta.puedeEntrar(v)) {
@@ -909,6 +909,8 @@
       cuenta?.mostrar(view, param);
     } else if (v === 'premium') {
       premium?.mostrar();
+    } else if (v === 'chat') {
+      chat?.mostrar();
     } else if (v === 'estudio') {
       estudio?.mostrar(param, hash.split('/')[3] || '');
     } else if (v === 'cuentos') {
@@ -1149,6 +1151,9 @@
     : null;
   const premium = window.CerebritoPremium
     ? window.CerebritoPremium({ $, esc, toast, confeti, pedirSesion: (v, destino) => cuenta?.pedirSesion(v, destino) })
+    : null;
+  const chat = window.CerebritoChat
+    ? window.CerebritoChat({ $, esc, toast, hablar: speak, callar: detenerAudio })
     : null;
   const cuentos = window.CerebritoCuentos
     ? window.CerebritoCuentos({ $, esc, abrirPalabra, hablar: speak, callar: detenerAudio, confeti, toast })

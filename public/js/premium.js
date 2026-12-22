@@ -128,6 +128,7 @@ window.CerebritoPremium = function crearPremium({ $, esc, toast, confeti = () =>
     ['📖', L('Todos los cuentos', 'Every story'), L('Los cuentos gratis y todos los Premium, con preguntas al final.', 'The free stories plus all the Premium ones, with questions at the end.')],
     ['🎮', L('Todos los juegos y niveles', 'Every game and level'), L('Ordena las letras, banderas, capitales, dictado, el Traductor veloz y todos los niveles.', 'Unscramble, flags, capitals, dictation, Speedy translator and every level.')],
     ['📚', L('Todo Estudio', 'All of Study'), L('Todas las unidades de cada libro, no solo las primeras.', 'Every unit of every book, not just the first ones.')],
+    ['🎤', L('Habla con Cerebrito', 'Talk with Cerebrito'), L('Pregúntale en voz alta sobre tareas, curiosidades y cuentos, y practica inglés conversando (25 preguntas al día por perfil).', 'Ask out loud about homework, curious facts and stories, and practice Spanish by talking (25 questions a day per profile).')],
     ['💖', L('Favoritos', 'Favorites'), L('Guarda tus palabras favoritas y tenlas en todos tus dispositivos.', 'Save your favorite words and have them on all your devices.')],
     ['👨‍👩‍👧', L('Hasta 3 perfiles', 'Up to 3 profiles'), L('Un perfil para cada niño, cada uno con su propio avance.', 'One profile for each child, each with their own progress.')],
     ['🚫', L('Sin anuncios', 'No ads'), L('Cerebrito Premium nunca muestra anuncios.', 'Cerebrito Premium never shows ads.')]

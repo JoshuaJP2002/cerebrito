@@ -22,8 +22,8 @@ window.CerebritoCuenta = function crearCuenta(ctx) {
   // Lo que un invitado puede usar: el diccionario (buscar y explorar) y los países
   const LIBRES = ['inicio', 'explorar', 'paises', 'pais', 'cuenta', 'premium'];   // Premium: cualquiera puede ver los precios
   const NOMBRES = EN
-    ? { juegos: '🎮 Games', estudio: '📚 Study', cuentos: '📖 Stories', favoritos: '💖 Favorites' }
-    : { juegos: '🎮 Juegos', estudio: '📚 Estudio', cuentos: '📖 Cuentos', favoritos: '💖 Favoritos' };
+    ? { juegos: '🎮 Games', estudio: '📚 Study', cuentos: '📖 Stories', favoritos: '💖 Favorites', chat: '🎤 Talk with Cerebrito' }
+    : { juegos: '🎮 Juegos', estudio: '📚 Estudio', cuentos: '📖 Cuentos', favoritos: '💖 Favoritos', chat: '🎤 Habla con Cerebrito' };
 
   const sesion = { listo: false, usuario: null, perfiles: [], perfil: null, config: { google: null, avatares: [], perfiles: { gratis: 1, premium: 3 } } };
   window.CerebritoSesion = { get listo() { return sesion.listo; }, get premium() { return Boolean(sesion.usuario?.premium); }, get usuario() { return sesion.usuario; }, get perfil() { return sesion.perfil; } };

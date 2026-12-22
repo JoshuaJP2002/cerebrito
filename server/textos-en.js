@@ -11,6 +11,12 @@ const EXACTOS = new Map([
     'We could not cancel your Premium subscription. Cancel it in “Manage my subscription” and try again.'],
   ['No tienes una suscripción.', 'You don’t have a subscription.'],
   ['Esto es parte de Cerebrito Premium.', 'This is part of Cerebrito Premium.'],
+  ['Elige un perfil para usar el chat.', 'Choose a profile to use the chat.'],
+  ['El chat no está disponible en este momento.', 'The chat is not available right now.'],
+  ['Escribe o di algo primero.', 'Type or say something first.'],
+  ['Ese mensaje es muy largo. Prueba con algo más corto.', 'That message is too long. Try something shorter.'],
+  ['Cerebrito está muy ocupado ahora. Intenta más tarde.', 'Cerebrito is very busy right now. Please try again later.'],
+  ['Cerebrito no pudo responder. Intenta otra vez.', 'Cerebrito couldn’t answer. Please try again.'],
   ['No se pudo abrir la página de tu suscripción. Intenta de nuevo.', 'Your subscription page could not open. Please try again.'],
   ['Escribe un correo válido.', 'Enter a valid email.'],
   ['La cuenta debe crearla una persona adulta.', 'The account must be created by an adult.'],
@@ -39,6 +45,7 @@ const EXACTOS = new Map([
 ]);
 
 const CON_NUMEROS = [
+  [/^Ya usaste las (\d+) preguntas de hoy\. ¡Mañana seguimos!$/, (_, n) => `You’ve used today’s ${n} questions. See you tomorrow!`],
   [/^Tu cuenta Premium puede tener hasta (\d+) perfiles\.$/, (_, n) => `Your Premium account can have up to ${n} profiles.`],
   [/^La cuenta gratis tiene (\d+) perfil\. Con Premium puedes tener hasta (\d+)\.$/,
     (_, a, b) => `The free account has ${a} profile. With Premium you can have up to ${b}.`],

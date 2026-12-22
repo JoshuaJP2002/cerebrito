@@ -147,6 +147,8 @@ function crearDatos(sql) {
     async borrarPerfil(usuarioId, id) {
       await lote([
         { sql: 'DELETE FROM progreso WHERE perfil_id = (SELECT id FROM perfiles WHERE id = ? AND usuario_id = ?)', args: [id, usuarioId] },
+        { sql: 'DELETE FROM chat_mensajes WHERE perfil_id = (SELECT id FROM perfiles WHERE id = ? AND usuario_id = ?)', args: [id, usuarioId] },
+        { sql: 'DELETE FROM chat_conversaciones WHERE perfil_id = (SELECT id FROM perfiles WHERE id = ? AND usuario_id = ?)', args: [id, usuarioId] },
         { sql: 'DELETE FROM perfiles WHERE id = ? AND usuario_id = ?', args: [id, usuarioId] }
       ]);
     },
@@ -188,6 +190,8 @@ function crearDatos(sql) {
       await lote([
         { sql: 'DELETE FROM tokens_correo WHERE usuario_id = ?', args: [id] },
         { sql: 'DELETE FROM progreso WHERE perfil_id IN (SELECT id FROM perfiles WHERE usuario_id = ?)', args: [id] },
+        { sql: 'DELETE FROM chat_mensajes WHERE perfil_id IN (SELECT id FROM perfiles WHERE usuario_id = ?)', args: [id] },
+        { sql: 'DELETE FROM chat_conversaciones WHERE perfil_id IN (SELECT id FROM perfiles WHERE usuario_id = ?)', args: [id] },
         { sql: 'DELETE FROM perfiles WHERE usuario_id = ?', args: [id] },
         { sql: 'DELETE FROM sesiones WHERE usuario_id = ?', args: [id] },
         { sql: 'DELETE FROM usuarios WHERE id = ?', args: [id] }

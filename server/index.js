@@ -2,6 +2,7 @@
 import { abrirBaseDeDatos } from './db.js';
 import { crearDiccionario } from './diccionario.js';
 import { crearGeneradorIA, PROMPT_SISTEMA_EN } from './ia.js';
+import { crearLlamadaChat } from './chat.js';
 import { validarEntrada, OPCIONES_EN } from './validacion.js';
 import { crearApp } from './app.js';
 import { cargarSemilla } from './semilla.js';
@@ -101,6 +102,11 @@ const app = crearApp({
   },
   // Anuncios de Google AdSense (públicos): ADSENSE_CLIENTE = ca-pub-…, ADSENSE_SLOT = número del bloque
   anuncios: { cliente: process.env.ADSENSE_CLIENTE || '', slot: process.env.ADSENSE_SLOT || '' },
+  // Hablar con Cerebrito (Premium): usa la misma llave de Anthropic
+  chat: {
+    llamarIA: crearLlamadaChat({ apiKey: process.env.ANTHROPIC_API_KEY, modelo: process.env.MODELO_CHAT || process.env.MODELO_IA }),
+    maxDiaGlobal: Number(process.env.MAX_CHAT_DIA) || 3000
+  },
   origenesPermitidos: (process.env.ORIGENES_PERMITIDOS || '').split(',').map(s => s.trim()).filter(Boolean),
   // En Render (que define RENDER=true) siempre hay un proxy delante: así cada visitante tiene su propio límite de intentos
   confiarProxy: process.env.CONFIAR_PROXY === 'true' || Boolean(process.env.RENDER),
