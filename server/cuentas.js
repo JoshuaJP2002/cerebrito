@@ -565,6 +565,10 @@ export function crearRutasCuentas({ sql, googleClienteId = '', verificarGoogle =
   r.use((err, req, res, next) => {
     if (err.type === 'entity.too.large') return res.status(413).json({ error: 'demasiado-grande' });
     if (err.type === 'entity.parse.failed') return res.status(400).json({ error: 'json-invalido' });
+    if (err.code === 'SERVIDOR_OCUPADO') {            // la fila de contraseñas está llena (seguridad.js)
+      res.set('Retry-After', '5');
+      return res.status(503).json({ error: 'ocupado', mensaje: err.message });
+    }
     console.error('[CUENTAS]', err.message);
     res.status(500).json({ error: 'error-interno', mensaje: 'Algo salió mal. Intenta de nuevo.' });
   });

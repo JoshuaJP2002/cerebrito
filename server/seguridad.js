@@ -9,10 +9,43 @@ const scrypt = promisify(crypto.scrypt);
 const PARAMS = { N: 2 ** 15, r: 8, p: 1, maxmem: 64 * 1024 * 1024 };
 const LARGO = 64;
 
+// ---------- Fila de espera para scrypt ----------
+// Cada cálculo usa ~32 MB y ocupa un hilo de Node (los mismos que leen archivos y resuelven DNS).
+// Si llegan cientos de intentos de entrar a la vez, sin fila el servidor se queda sin memoria o sin
+// hilos y la página entera se pone lenta para todos. Por eso: pocos cálculos a la vez y una fila
+// corta; si la fila está llena, se responde "intenta en unos segundos" (503) en vez de caerse.
+export class ServidorOcupado extends Error {
+  constructor() { super('Hay muchas personas entrando ahora mismo. Intenta de nuevo en unos segundos.'); this.code = 'SERVIDOR_OCUPADO'; }
+}
+const fila = { maxALaVez: 2, maxEsperando: 30, activos: 0, esperando: [] };
+
+/** Para las pruebas (y por si algún día el servidor es más grande). */
+export function configurarFila({ maxALaVez, maxEsperando } = {}) {
+  if (Number.isInteger(maxALaVez) && maxALaVez > 0) fila.maxALaVez = maxALaVez;
+  if (Number.isInteger(maxEsperando) && maxEsperando >= 0) fila.maxEsperando = maxEsperando;
+}
+export const estadoFila = () => ({ activos: fila.activos, esperando: fila.esperando.length });
+
+function pedirTurno() {
+  if (fila.activos < fila.maxALaVez) { fila.activos++; return Promise.resolve(); }
+  if (fila.esperando.length >= fila.maxEsperando) return Promise.reject(new ServidorOcupado());
+  return new Promise(resolver => fila.esperando.push(resolver));     // el turno pasa directo al que espera
+}
+function soltarTurno() {
+  const siguiente = fila.esperando.shift();
+  if (siguiente) siguiente(); else fila.activos--;
+}
+/** Ejecuta fn cuando hay turno libre (lo exporta solo para las pruebas). */
+export async function conTurno(fn) {
+  await pedirTurno();
+  try { return await fn(); } finally { soltarTurno(); }
+}
+const scryptEnFila = (...args) => conTurno(() => scrypt(...args));
+
 /** Convierte una contraseña en «scrypt$N$r$p$sal$hash». La contraseña real nunca se guarda. */
 export async function hashearContrasena(contrasena) {
   const sal = crypto.randomBytes(16);
-  const hash = await scrypt(String(contrasena).normalize('NFKC'), sal, LARGO, PARAMS);
+  const hash = await scryptEnFila(String(contrasena).normalize('NFKC'), sal, LARGO, PARAMS);
   return ['scrypt', PARAMS.N, PARAMS.r, PARAMS.p, sal.toString('base64'), hash.toString('base64')].join('$');
 }
 
@@ -22,7 +55,7 @@ export async function verificarContrasena(contrasena, guardado) {
   if (partes.length !== 6 || partes[0] !== 'scrypt') return false;
   const [, N, r, p, sal, hash] = partes;
   const esperado = Buffer.from(hash, 'base64');
-  const calculado = await scrypt(String(contrasena).normalize('NFKC'), Buffer.from(sal, 'base64'), esperado.length,
+  const calculado = await scryptEnFila(String(contrasena).normalize('NFKC'), Buffer.from(sal, 'base64'), esperado.length,
     { N: Number(N), r: Number(r), p: Number(p), maxmem: PARAMS.maxmem });
   return crypto.timingSafeEqual(esperado, calculado);
 }

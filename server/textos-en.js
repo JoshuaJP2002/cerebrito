@@ -36,6 +36,7 @@ const EXACTOS = new Map([
   ['Elige uno de los avatares.', 'Choose one of the avatars.'],
   ['Hay demasiado avance guardado en este perfil.', 'There is too much progress saved in this profile.'],
   ['Algo salió mal. Intenta de nuevo.', 'Something went wrong. Please try again.'],
+  ['Hay muchas personas entrando ahora mismo. Intenta de nuevo en unos segundos.', 'Lots of people are signing in right now. Please try again in a few seconds.'],
   // Contraseñas (seguridad.js)
   ['La contraseña debe tener al menos 10 caracteres.', 'The password must have at least 10 characters.'],
   ['La contraseña es demasiado larga.', 'The password is too long.'],
