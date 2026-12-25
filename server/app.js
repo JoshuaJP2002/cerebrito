@@ -14,6 +14,7 @@ import { crearPagos } from './pagos.js';
 import { crearRutasContenido, crearContenidoPremium } from './contenido.js';
 import { crearRutasChat } from './chat.js';
 import { traducirMensajes } from './textos-en.js';
+import { confianzaProxy } from './proxy.js';
 import { listaPaises, paisPorCodigo, letraInicial, rectanguloMapa, CARPETA_BANDERAS } from './paises/datos.js';
 
 const CARPETA_PUBLICA = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
@@ -38,7 +39,8 @@ export function crearApp({
 }) {
   const app = express();
   app.disable('x-powered-by');
-  if (confiarProxy) app.set('trust proxy', 1);
+  // Detrás de Render (y de Cloudflare): así req.ip es la IP real del visitante (ver proxy.js)
+  if (confiarProxy) app.set('trust proxy', confianzaProxy);
 
   // Una sola dirección oficial: lo que llegue por *.onrender.com o por www. se manda al dominio principal
   // (301 = permanente). /api/salud se deja pasar para las comprobaciones de Render.
