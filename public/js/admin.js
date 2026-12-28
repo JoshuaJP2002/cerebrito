@@ -1,8 +1,8 @@
 /* =========================================================
    Cerebrito — Panel de administrador
-   Habla con /api/admin/* usando la contraseña (ADMIN_CLAVE).
-   La contraseña se guarda solo en esta pestaña (sessionStorage):
-   al cerrar la pestaña hay que volver a escribirla.
+   Se entra con la contraseña (ADMIN_CLAVE) y, si está activada, el código de 6 números
+   de la app de autenticación. El servidor da una sesión de 8 horas: eso (no la contraseña)
+   se guarda solo en esta pestaña (sessionStorage). Al cerrarla hay que volver a entrar.
    ========================================================= */
 (() => {
   'use strict';
@@ -48,19 +48,38 @@
   };
 
   // ---------- Entrar / salir ----------
-  async function entrar(clave) {
-    st.clave = clave;
-    const r = await fetch('/api/admin/resumen', { headers: { Authorization: `Bearer ${clave}` } }).catch(() => null);
+  function errorLogin(msg) {
+    const err = $('#ad-login-error');
+    err.textContent = msg;
+    err.hidden = false;
+  }
+
+  // Contraseña (+ código) → sesión del servidor
+  async function entrar(clave, codigo = '') {
+    const r = await fetch('/api/admin/entrar', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ clave, codigo })
+    }).catch(() => null);
     const body = r ? await r.json().catch(() => ({})) : {};
-    if (!r || !r.ok) {
-      st.clave = '';
-      const msg = !r ? 'No se pudo conectar con el servidor.' : body.mensaje || 'No se pudo entrar.';
-      const err = $('#ad-login-error');
-      err.textContent = msg;
-      err.hidden = false;
+    $('#ad-codigo').value = '';
+    if (!r || !r.ok || !body.token) {
+      errorLogin(!r ? 'No se pudo conectar con el servidor.' : body.mensaje || 'No se pudo entrar.');
       return false;
     }
-    try { sessionStorage.setItem(CLAVE, clave); } catch { /* sin almacenamiento */ }
+    $('#ad-clave').value = '';
+    try { sessionStorage.setItem(CLAVE, body.token); } catch { /* sin almacenamiento */ }
+    return abrirPanel(body.token);
+  }
+
+  async function abrirPanel(token) {
+    st.clave = token;
+    const r = await fetch('/api/admin/resumen', { headers: { Authorization: `Bearer ${token}` } }).catch(() => null);
+    const body = r ? await r.json().catch(() => ({})) : {};
+    if (!r || !r.ok) {
+      salir(!r ? 'No se pudo conectar con el servidor.' : r.status === 401 ? 'Tu sesión venció. Vuelve a entrar.' : body.mensaje || 'No se pudo entrar.');
+      return false;
+    }
     $('#ad-login').hidden = true;
     $('#ad-panel').hidden = false;
     $('#ad-salir').hidden = false;
@@ -338,9 +357,13 @@
   $('#ad-login-form').addEventListener('submit', e => {
     e.preventDefault();
     const clave = $('#ad-clave').value;
-    if (clave) entrar(clave);
+    if (clave) entrar(clave, $('#ad-codigo').value.trim());
   });
-  $('#ad-salir').addEventListener('click', () => salir());
+  $('#ad-salir').addEventListener('click', () => {
+    // Cierra también la sesión en el servidor
+    if (st.clave) fetch('/api/admin/salir', { method: 'POST', headers: { Authorization: `Bearer ${st.clave}` } }).catch(() => {});
+    salir();
+  });
 
   let tBuscar;
   $('#ad-q').addEventListener('input', e => {
@@ -393,6 +416,10 @@
   }
   let guardada = '';
   try { guardada = sessionStorage.getItem(CLAVE) || ''; } catch { /* nada */ }
-  if (guardada) entrar(guardada);
+  // ¿El servidor pide el código de la app de autenticación?
+  fetch('/api/admin/config').then(r => r.json()).then(c => {
+    if (c?.dosPasos) { $('#ad-codigo-campo').hidden = false; $('#ad-codigo').required = true; }
+  }).catch(() => {});
+  if (guardada) abrirPanel(guardada);
   else $('#ad-clave').focus();
 })();

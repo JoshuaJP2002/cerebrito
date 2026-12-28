@@ -56,7 +56,9 @@
     const btn = document.getElementById('tema-btn');
     if (btn) {
       const noche = tema === 'noche';
-      btn.innerHTML = `<svg class="ico" aria-hidden="true"><use href="#i-${noche ? 'sol' : 'luna'}"/></svg>`;
+      // Íconos de línea si la página los tiene (index.html); si no (admin.html), los emojis de siempre
+      if (document.getElementById('i-sol')) btn.innerHTML = `<svg class="ico" aria-hidden="true"><use href="#i-${noche ? 'sol' : 'luna'}"/></svg>`;
+      else btn.textContent = noche ? '☀️' : '🌙';
       btn.setAttribute('aria-label', noche ? L('Cambiar a modo día', 'Switch to day mode') : L('Cambiar a modo noche', 'Switch to night mode'));
       btn.title = noche ? L('Modo día', 'Day mode') : L('Modo noche', 'Night mode');
       btn.setAttribute('aria-pressed', String(noche));

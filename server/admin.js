@@ -1,21 +1,43 @@
 // Panel de administrador: rutas /api/admin/* para revisar y corregir las palabras.
 // Protegido con la contraseña ADMIN_CLAVE del archivo .env (o de las variables de Render).
 // Sin ADMIN_CLAVE (o con una muy corta) el panel queda APAGADO.
+// Con ADMIN_TOTP_SECRETO (npm run admin-2fa) además pide el código de 6 números de una app de
+// autenticación: se entra con POST /entrar (contraseña + código) y se recibe una sesión de 8 horas.
 import crypto from 'node:crypto';
 import express from 'express';
 import rateLimit from 'express-rate-limit';
 import { validarEntrada, ErrorValidacion } from './validacion.js';
+import { secretoValido, verificarTotp } from './totp.js';
 
 export const LARGO_MINIMO_CLAVE = 12;
 const resumen = texto => crypto.createHash('sha256').update(String(texto)).digest();
 
 // idiomas: { en: { db, indice, generar, validar } } → el panel también maneja el diccionario de inglés (?lang=en)
-export function crearRutasAdmin({ db, indice = null, generar = null, clave = '', idiomas = {} }) {
+export function crearRutasAdmin({ db, indice = null, generar = null, clave = '', totp = '', idiomas = {} }) {
   const base = { db, indice, generar, validar: e => validarEntrada(e) };
   const dic = req => (req.query.lang === 'en' && idiomas.en ? { ...base, ...idiomas.en } : base);
   const r = express.Router();
   const activo = typeof clave === 'string' && clave.length >= LARGO_MINIMO_CLAVE;
   const claveResumida = activo ? resumen(clave) : null;
+  const claveCorrecta = enviada => typeof enviada === 'string' && enviada.length > 0 && crypto.timingSafeEqual(resumen(enviada), claveResumida);
+  // Verificación en dos pasos (código de una app de autenticación)
+  const dosPasos = activo && secretoValido(totp);
+  if (activo && totp && !dosPasos) console.warn('[ADMIN] ADMIN_TOTP_SECRETO no es válido: el panel funciona SIN verificación en dos pasos.');
+  let ultimoCodigo = -1;                     // un código ya usado no sirve otra vez
+  // Sesiones del panel: en la memoria del servidor (al reiniciar hay que volver a entrar).
+  // Solo se guarda la huella SHA-256 de cada sesión, como en las cuentas.
+  const HORAS_SESION = 8;
+  const MAX_SESIONES = 5;
+  const sesiones = new Map();                // huella → vence (ms)
+  const huellaSesion = t => crypto.createHash('sha256').update(String(t)).digest('hex');
+  const sesionValida = token => {
+    if (!token || token.length > 100) return false;
+    const h = huellaSesion(token);
+    const vence = sesiones.get(h);
+    if (vence && vence > Date.now()) return true;
+    if (vence) sesiones.delete(h);
+    return false;
+  };
 
   // Pocos intentos por minuto: frena a quien intente adivinar la contraseña
   r.use(rateLimit({
@@ -33,14 +55,42 @@ export function crearRutasAdmin({ db, indice = null, generar = null, clave = '',
   r.use((req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
   r.use(express.json({ limit: '50kb' }));
 
-  // Contraseña en la cabecera "Authorization: Bearer ...". Se compara en tiempo constante.
-  r.use((req, res, next) => {
-    if (!activo) return res.status(503).json({ error: 'admin-apagado', mensaje: `El panel está apagado: define ADMIN_CLAVE (mínimo ${LARGO_MINIMO_CLAVE} caracteres).` });
-    const enviada = (req.get('authorization') || '').replace(/^Bearer\s+/i, '');
-    if (!enviada || !crypto.timingSafeEqual(resumen(enviada), claveResumida)) {
-      return res.status(401).json({ error: 'no-autorizado', mensaje: 'Contraseña incorrecta.' });
+  const apagado = res => res.status(503).json({ error: 'admin-apagado', mensaje: `El panel está apagado: define ADMIN_CLAVE (mínimo ${LARGO_MINIMO_CLAVE} caracteres).` });
+
+  // La página pregunta si debe pedir el código (no revela nada secreto)
+  r.get('/config', (req, res) => res.json({ activo, dosPasos }));
+
+  // Entrar: contraseña (+ código si hay dos pasos) → sesión de 8 horas
+  r.post('/entrar', (req, res) => {
+    if (!activo) return apagado(res);
+    const { clave: enviada, codigo } = req.body || {};
+    const claveOk = claveCorrecta(enviada);
+    let contador = null;
+    if (dosPasos) contador = verificarTotp(totp, codigo, { ultimo: ultimoCodigo });
+    if (!claveOk || (dosPasos && contador === null)) {
+      return res.status(401).json({ error: 'no-autorizado', mensaje: dosPasos ? 'La contraseña o el código no son correctos.' : 'Contraseña incorrecta.' });
     }
-    next();
+    if (dosPasos) ultimoCodigo = contador;
+    const ahora = Date.now();
+    for (const [h, vence] of sesiones) if (vence <= ahora) sesiones.delete(h);
+    while (sesiones.size >= MAX_SESIONES) sesiones.delete(sesiones.keys().next().value);   // la más vieja
+    const token = crypto.randomBytes(32).toString('base64url');
+    sesiones.set(huellaSesion(token), ahora + HORAS_SESION * 3600_000);
+    res.json({ token, horas: HORAS_SESION, dosPasos });
+  });
+
+  // Todo lo demás: "Authorization: Bearer <sesión>". Sin dos pasos también vale la contraseña
+  // directa (como antes). Las comparaciones son en tiempo constante.
+  r.use((req, res, next) => {
+    if (!activo) return apagado(res);
+    const enviada = (req.get('authorization') || '').replace(/^Bearer\s+/i, '');
+    if (sesionValida(enviada) || (!dosPasos && claveCorrecta(enviada))) { req.sesionAdmin = enviada; return next(); }
+    return res.status(401).json({ error: 'no-autorizado', mensaje: dosPasos ? 'Tu sesión venció. Vuelve a entrar.' : 'Contraseña incorrecta.' });
+  });
+
+  r.post('/salir', (req, res) => {
+    sesiones.delete(huellaSesion(req.sesionAdmin));
+    res.json({ ok: true });
   });
 
   const idValido = v => (/^\d+$/.test(v) ? Number(v) : null);

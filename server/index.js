@@ -79,7 +79,7 @@ const app = crearApp({
       categorias: crearCategorias({ ruta: new URL('../data/palabras-ingles.txt', import.meta.url), idioma: 'en' })
     }
   },
-  admin: { clave: process.env.ADMIN_CLAVE || '', generar, generarEn, validarEn: e => validarEntrada(e, OPCIONES_EN) },
+  admin: { clave: process.env.ADMIN_CLAVE || '', totp: process.env.ADMIN_TOTP_SECRETO || '', generar, generarEn, validarEn: e => validarEntrada(e, OPCIONES_EN) },
   cuentas: {
     googleClienteId: process.env.GOOGLE_CLIENT_ID || '',
     premiumLocal: !process.env.RENDER,          // en tu computadora todo es Premium para probar
@@ -120,7 +120,7 @@ app.listen(PUERTO, () => {
   console.log(enLaNube ? '☁️  Base de datos: Turso (permanente)' : '💾 Base de datos: archivo local cerebrito.db');
   const claveAdmin = process.env.ADMIN_CLAVE || '';
   console.log(claveAdmin.length >= 12
-    ? '🛠️  Panel de administrador activo en /admin.html'
+    ? `🛠️  Panel de administrador activo en /admin.html${process.env.ADMIN_TOTP_SECRETO ? ' (con verificación en dos pasos)' : ' (sin verificación en dos pasos: npm run admin-2fa)'}`
     : '🔒 Panel de administrador apagado (define ADMIN_CLAVE con 12 caracteres o más para usarlo)');
   console.log(process.env.GOOGLE_CLIENT_ID
     ? '🔑 Entrar con Google: activado'
