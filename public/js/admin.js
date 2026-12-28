@@ -54,22 +54,50 @@
     err.hidden = false;
   }
 
-  // Contraseña (+ código) → sesión del servidor
-  async function entrar(clave, codigo = '') {
-    const r = await fetch('/api/admin/entrar', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ clave, codigo })
-    }).catch(() => null);
-    const body = r ? await r.json().catch(() => ({})) : {};
+  // Entrar en dos pasos: 1) contraseña → 2) código de la app (si está activado) → sesión
+  let pase = '';
+  const postJSON = (ruta, datos) => fetch(ruta, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(datos)
+  }).then(async r => ({ ok: r.ok, status: r.status, body: await r.json().catch(() => ({})) })).catch(() => null);
+
+  function mostrarPaso(paso) {
+    const codigo = paso === 'codigo';
+    $('#ad-paso-clave').hidden = codigo;
+    $('#ad-clave').required = !codigo;
+    $('#ad-codigo-campo').hidden = !codigo;
+    $('#ad-codigo').required = codigo;
     $('#ad-codigo').value = '';
-    if (!r || !r.ok || !body.token) {
-      errorLogin(!r ? 'No se pudo conectar con el servidor.' : body.mensaje || 'No se pudo entrar.');
-      return false;
-    }
+    $('#ad-volver').hidden = !codigo;
+    $('#ad-entrar').textContent = codigo ? 'Confirmar código' : 'Entrar';
+    $('#ad-login-error').hidden = true;
+    (codigo ? $('#ad-codigo') : $('#ad-clave')).focus();
+  }
+
+  async function sesionLista(token) {
+    pase = '';
     $('#ad-clave').value = '';
-    try { sessionStorage.setItem(CLAVE, body.token); } catch { /* sin almacenamiento */ }
-    return abrirPanel(body.token);
+    try { sessionStorage.setItem(CLAVE, token); } catch { /* sin almacenamiento */ }
+    mostrarPaso('clave');
+    return abrirPanel(token);
+  }
+
+  async function entrarConClave(clave) {
+    const r = await postJSON('/api/admin/entrar/clave', { clave });
+    if (!r) return errorLogin('No se pudo conectar con el servidor.');
+    if (!r.ok) { $('#ad-clave').select(); return errorLogin(r.body.mensaje || 'No se pudo entrar.'); }
+    if (r.body.token) return sesionLista(r.body.token);
+    pase = r.body.pase || '';
+    mostrarPaso('codigo');
+    return undefined;
+  }
+
+  async function entrarConCodigo(codigo) {
+    const r = await postJSON('/api/admin/entrar/codigo', { pase, codigo });
+    if (!r) return errorLogin('No se pudo conectar con el servidor.');
+    if (r.ok && r.body.token) return sesionLista(r.body.token);
+    if (r.body.error === 'pase-vencido') { pase = ''; mostrarPaso('clave'); }
+    else { $('#ad-codigo').value = ''; $('#ad-codigo').focus(); }
+    return errorLogin(r.body.mensaje || 'No se pudo entrar.');
   }
 
   async function abrirPanel(token) {
@@ -91,6 +119,8 @@
 
   function salir(mensaje = '') {
     st.clave = '';
+    pase = '';
+    mostrarPaso('clave');
     try { sessionStorage.removeItem(CLAVE); } catch { /* nada */ }
     $('#ad-panel').hidden = true;
     $('#ad-salir').hidden = true;
@@ -356,9 +386,15 @@
   // ---------- Eventos ----------
   $('#ad-login-form').addEventListener('submit', e => {
     e.preventDefault();
+    if (!$('#ad-codigo-campo').hidden) {
+      const codigo = $('#ad-codigo').value.replace(/\s/g, '');
+      if (codigo) entrarConCodigo(codigo);
+      return;
+    }
     const clave = $('#ad-clave').value;
-    if (clave) entrar(clave, $('#ad-codigo').value.trim());
+    if (clave) entrarConClave(clave);
   });
+  $('#ad-volver').addEventListener('click', () => { pase = ''; mostrarPaso('clave'); });
   $('#ad-salir').addEventListener('click', () => {
     // Cierra también la sesión en el servidor
     if (st.clave) fetch('/api/admin/salir', { method: 'POST', headers: { Authorization: `Bearer ${st.clave}` } }).catch(() => {});
@@ -416,10 +452,6 @@
   }
   let guardada = '';
   try { guardada = sessionStorage.getItem(CLAVE) || ''; } catch { /* nada */ }
-  // ¿El servidor pide el código de la app de autenticación?
-  fetch('/api/admin/config').then(r => r.json()).then(c => {
-    if (c?.dosPasos) { $('#ad-codigo-campo').hidden = false; $('#ad-codigo').required = true; }
-  }).catch(() => {});
   if (guardada) abrirPanel(guardada);
   else $('#ad-clave').focus();
 })();

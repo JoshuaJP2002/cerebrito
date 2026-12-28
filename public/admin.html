@@ -36,14 +36,18 @@
         <h1>Panel de administrador</h1>
         <p class="muted">Revisa, corrige y mejora las palabras de Cerebrito.</p>
         <form id="ad-login-form" autocomplete="off">
-          <label for="ad-clave">Contraseña</label>
-          <input id="ad-clave" type="password" autocomplete="current-password" required>
+          <div id="ad-paso-clave">
+            <label for="ad-clave">Contraseña</label>
+            <input id="ad-clave" type="password" autocomplete="current-password" required>
+          </div>
           <div id="ad-codigo-campo" hidden>
+            <p class="muted ad-paso-texto">✅ Contraseña correcta. Ahora escribe el código de 6 números que muestra tu app de autenticación.</p>
             <label for="ad-codigo">Código de tu app de autenticación</label>
             <input id="ad-codigo" type="text" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" placeholder="123456">
           </div>
           <p class="ad-error" id="ad-login-error" role="alert" hidden></p>
-          <button type="submit" class="btn-primary">Entrar</button>
+          <button type="submit" class="btn-primary" id="ad-entrar">Entrar</button>
+          <button type="button" class="ad-boton-suave" id="ad-volver" hidden>← Volver a la contraseña</button>
         </form>
       </div>
     </section>

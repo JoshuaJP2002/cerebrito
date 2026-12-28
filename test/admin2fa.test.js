@@ -57,6 +57,13 @@ describe('códigos TOTP', () => {
   });
 });
 
+// Manda el código del contador `n` cuando ya es válido (como mucho espera hasta el siguiente periodo de 30 s)
+async function fetchConReloj(srv, pase, codigo, n) {
+  const espera = n * 30_000 - Date.now() - 30_000;        // la ventana acepta el código siguiente
+  if (espera > 0) await new Promise(r => setTimeout(r, espera));
+  return srv.pedir('POST', '/entrar/codigo', { cuerpo: { pase, codigo } });
+}
+
 // ---------- El panel con dos pasos ----------
 const CLAVE = 'una-clave-de-admin-larga';
 const SECRETO = nuevoSecreto();
@@ -82,9 +89,14 @@ async function servidor(totp) {
 describe('panel de administrador con dos pasos', () => {
   let con;
   let sin;
-  before(async () => { con = await servidor(SECRETO); sin = await servidor(''); });
+  let con2;           // servidores aparte: así los intentos fallidos de una prueba no llenan
+  let con3;           // el límite de 10 fallos de otra
+  before(async () => {
+    con = await servidor(SECRETO); sin = await servidor('');
+    con2 = await servidor(SECRETO); con3 = await servidor(SECRETO);
+  });
   after(() => {
-    con.s.close(); sin.s.close();
+    con.s.close(); sin.s.close(); con2.s.close(); con3.s.close();
     try { fs.rmSync(carpeta, { recursive: true, force: true }); } catch { /* abierto */ }
   });
 
@@ -121,6 +133,43 @@ describe('panel de administrador con dos pasos', () => {
     // Salir cierra esa sesión
     assert.equal((await con.pedir('POST', '/salir', { token: r.body.token })).status, 200);
     assert.equal((await con.pedir('GET', '/resumen', { token: r.body.token })).status, 401);
+  });
+
+  test('en dos pasos: primero la contraseña, después el código', async () => {
+    // Paso 1 con contraseña mala: nada
+    const mala = await con2.pedir('POST', '/entrar/clave', { cuerpo: { clave: 'otra-clave-cualquiera' } });
+    assert.equal(mala.status, 401);
+    assert.equal(mala.body.pase, undefined);
+    // Paso 1 bien: un pase, pero todavía NO una sesión
+    const p1 = await con2.pedir('POST', '/entrar/clave', { cuerpo: { clave: CLAVE } });
+    assert.equal(p1.status, 200);
+    assert.equal(p1.body.necesitaCodigo, true);
+    assert.equal(p1.body.token, undefined);
+    assert.equal((await con2.pedir('GET', '/resumen', { token: p1.body.pase })).status, 401);   // el pase no abre el panel
+    // Paso 2 con código malo: no entra, pero el pase sigue sirviendo
+    const malo = await con2.pedir('POST', '/entrar/codigo', { cuerpo: { pase: p1.body.pase, codigo: '999999' } });
+    assert.equal(malo.status, 401);
+    assert.equal(malo.body.error, 'codigo-incorrecto');
+    // Paso 2 bien (se espera al siguiente código para no repetir uno ya usado en otra prueba)
+    const n = contadorDe() + 1;
+    const r = await fetchConReloj(con2, p1.body.pase, codigoTotp(SECRETO, n), n);
+    assert.equal(r.status, 200);
+    assert.equal((await con2.pedir('GET', '/resumen', { token: r.body.token })).status, 200);
+    // El pase ya se gastó
+    assert.equal((await con2.pedir('POST', '/entrar/codigo', { cuerpo: { pase: p1.body.pase, codigo: codigoTotp(SECRETO, n) } })).body.error, 'pase-vencido');
+  });
+
+  test('un pase aguanta pocos intentos y uno inventado no sirve', async () => {
+    const { body } = await con3.pedir('POST', '/entrar/clave', { cuerpo: { clave: CLAVE } });
+    for (let i = 0; i < 5; i++) await con3.pedir('POST', '/entrar/codigo', { cuerpo: { pase: body.pase, codigo: '999999' } });
+    assert.equal((await con3.pedir('POST', '/entrar/codigo', { cuerpo: { pase: body.pase, codigo: '999999' } })).body.error, 'pase-vencido');
+    assert.equal((await con3.pedir('POST', '/entrar/codigo', { cuerpo: { pase: 'inventado', codigo: '123456' } })).body.error, 'pase-vencido');
+  });
+
+  test('sin dos pasos, la contraseña sola da la sesión en el paso 1', async () => {
+    const r = await sin.pedir('POST', '/entrar/clave', { cuerpo: { clave: CLAVE } });
+    assert.equal(r.status, 200);
+    assert.equal((await sin.pedir('GET', '/resumen', { token: r.body.token })).status, 200);
   });
 
   test('una sesión inventada no sirve', async () => {

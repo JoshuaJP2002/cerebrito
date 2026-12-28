@@ -79,6 +79,53 @@ export function crearRutasAdmin({ db, indice = null, generar = null, clave = '',
     res.json({ token, horas: HORAS_SESION, dosPasos });
   });
 
+  // ---------- Entrar en dos pasos (como Google o GitHub) ----------
+  // Paso 1: la contraseña. Si es correcta y hay dos pasos, NO abre el panel: da un "pase" de 5 minutos
+  // que solo sirve para el paso 2 (y aguanta pocos intentos de código).
+  const MINUTOS_PASE = 5;
+  const INTENTOS_PASE = 5;
+  const pases = new Map();                   // huella → { vence, intentos }
+  const crearSesion = () => {
+    const ahora = Date.now();
+    for (const [h, vence] of sesiones) if (vence <= ahora) sesiones.delete(h);
+    while (sesiones.size >= MAX_SESIONES) sesiones.delete(sesiones.keys().next().value);
+    const token = crypto.randomBytes(32).toString('base64url');
+    sesiones.set(huellaSesion(token), ahora + HORAS_SESION * 3600_000);
+    return token;
+  };
+
+  r.post('/entrar/clave', (req, res) => {
+    if (!activo) return apagado(res);
+    if (!claveCorrecta(req.body?.clave)) return res.status(401).json({ error: 'no-autorizado', mensaje: 'Contraseña incorrecta.' });
+    if (!dosPasos) return res.json({ token: crearSesion(), horas: HORAS_SESION, dosPasos });
+    const ahora = Date.now();
+    for (const [h, p] of pases) if (p.vence <= ahora) pases.delete(h);
+    while (pases.size >= 20) pases.delete(pases.keys().next().value);
+    const pase = crypto.randomBytes(32).toString('base64url');
+    pases.set(huellaSesion(pase), { vence: ahora + MINUTOS_PASE * 60_000, intentos: 0 });
+    res.json({ necesitaCodigo: true, pase, minutos: MINUTOS_PASE });
+  });
+
+  // Paso 2: el código de la app, con el pase del paso 1
+  r.post('/entrar/codigo', (req, res) => {
+    if (!activo) return apagado(res);
+    const { pase, codigo } = req.body || {};
+    const h = typeof pase === 'string' && pase.length <= 100 ? huellaSesion(pase) : '';
+    const p = pases.get(h);
+    if (!dosPasos || !p || p.vence <= Date.now() || p.intentos >= INTENTOS_PASE) {
+      pases.delete(h);
+      return res.status(401).json({ error: 'pase-vencido', mensaje: 'Vuelve a escribir la contraseña.' });
+    }
+    const contador = verificarTotp(totp, codigo, { ultimo: ultimoCodigo });
+    if (contador === null) {
+      p.intentos++;
+      return res.status(401).json({ error: 'codigo-incorrecto', mensaje: 'El código no es correcto. Mira el que muestra tu app ahora.' });
+    }
+    ultimoCodigo = contador;
+    pases.delete(h);
+    res.json({ token: crearSesion(), horas: HORAS_SESION, dosPasos });
+  });
+
   // Todo lo demás: "Authorization: Bearer <sesión>". Sin dos pasos también vale la contraseña
   // directa (como antes). Las comparaciones son en tiempo constante.
   r.use((req, res, next) => {
