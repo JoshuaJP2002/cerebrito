@@ -1,5 +1,8 @@
 node_modules/
 .env
+# Copias de seguridad (aunque estén cifradas, no van al repositorio)
+respaldos/
+*.sql
 *.db
 *.db-wal
 *.db-shm

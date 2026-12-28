@@ -1,0 +1,54 @@
+# Copia de seguridad nocturna de la base de datos de Cerebrito (Turso)
+# Guarda cada noche una copia CIFRADA como "artifact" de GitHub Actions durante 30 días.
+# Como este repositorio es público, cualquiera podría descargar el archivo, pero sin
+# RESPALDO_CLAVE no se puede leer (AES-256-GCM). La clave solo vive en los secretos del
+# repositorio y en tu Bitwarden.
+#
+# Secretos necesarios (Settings → Secrets and variables → Actions):
+#   TURSO_DATABASE_URL, TURSO_AUTH_TOKEN  (los mismos que usa "Poblar diccionario")
+#   RESPALDO_CLAVE                         (frase larga, 20+ caracteres; guárdala en Bitwarden)
+#
+# Para recuperar una copia: Actions → "Copia de seguridad" → una ejecución → Artifacts,
+# descomprime el .zip y luego:  npm run respaldo:abrir -- cerebrito-AAAA-MM-DD.sql.gz.enc
+name: Copia de seguridad
+
+on:
+  schedule:
+    - cron: '30 6 * * *'          # 6:30 UTC = 2:30 a. m. en República Dominicana (antes de "Poblar")
+  workflow_dispatch:              # botón "Run workflow" para hacer una copia a mano
+
+permissions:
+  contents: read                  # solo lectura
+
+concurrency:
+  group: respaldo
+  cancel-in-progress: false
+
+jobs:
+  respaldo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci
+
+      - name: Crear la copia cifrada
+        env:
+          TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
+          TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
+          RESPALDO_CLAVE: ${{ secrets.RESPALDO_CLAVE }}
+        run: npm run respaldo
+
+      - name: Guardar la copia (30 días)
+        uses: actions/upload-artifact@v4
+        with:
+          name: cerebrito-respaldo-${{ github.run_number }}
+          path: respaldos/*.sql.gz.enc
+          retention-days: 30
+          if-no-files-found: error

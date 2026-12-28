@@ -12,7 +12,9 @@
     "poblar": "node server/poblar.js",
     "paises": "node server/generarPaises.js",
     "contenido": "node server/generarPublicos.js",
-    "admin-2fa": "node server/admin2fa.js"
+    "admin-2fa": "node server/admin2fa.js",
+    "respaldo": "node server/respaldo.js",
+    "respaldo:abrir": "node server/respaldo.js abrir"
   },
   "engines": {
     "node": ">=22.13"
