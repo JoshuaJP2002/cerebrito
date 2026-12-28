@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { createClient } from '@libsql/client';
 import { abrirBaseDeDatos } from '../server/db.js';
-import { volcarBase, cifrar, descifrar, probarRestaurar, LARGO_MINIMO_CLAVE } from '../server/respaldo.js';
+import { volcarBase, cifrar, descifrar, probarRestaurar, contarFilas, LARGO_MINIMO_CLAVE } from '../server/respaldo.js';
 
 const CLAVE = 'una clave de respaldo muy larga 123';
 const carpeta = fs.mkdtempSync(path.join(os.tmpdir(), 'cerebrito-respaldo-'));
@@ -34,6 +34,9 @@ describe('copias de seguridad', () => {
     assert.equal(abierto, sql);
 
     const conteo = await probarRestaurar(abierto);
+    // Contar leyendo el texto da lo mismo que restaurar de verdad
+    const rapido = contarFilas(abierto);
+    for (const [t, n] of Object.entries(conteo)) assert.equal(rapido[t] ?? 0, n, `tabla ${t}`);
     assert.equal(conteo.usuarios, 1);
     assert.equal(conteo.progreso, 1);
     assert.equal(conteo.sesiones, 0);
@@ -59,6 +62,11 @@ describe('copias de seguridad', () => {
 
   test('cada copia es distinta aunque los datos sean iguales (sal e IV nuevos)', () => {
     assert.notDeepEqual(cifrar('SELECT 1;', CLAVE), cifrar('SELECT 1;', CLAVE));
+  });
+
+  test('los espacios o saltos de línea pegados sin querer no impiden abrir la copia', () => {
+    assert.equal(descifrar(cifrar('SELECT 1;', `  ${CLAVE}\n`), CLAVE), 'SELECT 1;');
+    assert.equal(descifrar(cifrar('SELECT 1;', CLAVE), `${CLAVE}\r\n`), 'SELECT 1;');
   });
 
   test('exige una clave larga', () => {

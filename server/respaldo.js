@@ -70,8 +70,15 @@ function llaveDe(clave, sal) {
   return crypto.scryptSync(clave.normalize('NFKC'), sal, 32, SCRYPT);
 }
 
+// Un espacio o un salto de línea pegado sin querer (al crear el secreto de GitHub o al pegar
+// la frase en la terminal) cambia por completo la llave. Por eso las copias se cifran con la
+// frase "limpia" y, al abrir, también se prueban las variantes con esos caracteres invisibles.
+const limpiar = clave => String(clave ?? '').trim();
+const variantes = clave => [...new Set([limpiar(clave), String(clave ?? ''), `${limpiar(clave)}\n`, `${limpiar(clave)}\r\n`, ` ${limpiar(clave)}`, `${limpiar(clave)} `])];
+
 /** Texto → comprimido y cifrado (CBR1 | sal 16 | iv 12 | etiqueta 16 | datos). */
 export function cifrar(texto, clave) {
+  clave = limpiar(clave);
   const sal = crypto.randomBytes(16);
   const iv = crypto.randomBytes(12);
   const c = crypto.createCipheriv('aes-256-gcm', llaveDe(clave, sal), iv);
@@ -88,14 +95,25 @@ export function descifrar(archivo, clave) {
   const sal = archivo.subarray(4, 20);
   const iv = archivo.subarray(20, 32);
   const etiqueta = archivo.subarray(32, 48);
-  const d = crypto.createDecipheriv('aes-256-gcm', llaveDe(clave, sal), iv);
-  d.setAAD(MAGIA);
-  d.setAuthTag(etiqueta);
-  try {
-    return zlib.gunzipSync(Buffer.concat([d.update(archivo.subarray(48)), d.final()])).toString('utf8');
-  } catch {
-    throw new Error('No se pudo abrir: la clave no es correcta o el archivo está dañado.');
+  llaveDe(limpiar(clave), sal);                     // avisa si la clave es demasiado corta
+  for (const intento of variantes(clave)) {
+    if (intento.length < LARGO_MINIMO_CLAVE) continue;
+    try {
+      const d = crypto.createDecipheriv('aes-256-gcm', llaveDe(intento, sal), iv);
+      d.setAAD(MAGIA);
+      d.setAuthTag(etiqueta);
+      return zlib.gunzipSync(Buffer.concat([d.update(archivo.subarray(48)), d.final()])).toString('utf8');
+    } catch { /* probar la siguiente variante */ }
   }
+  throw new Error(`No se pudo abrir: la clave no es correcta o el archivo está dañado. (La clave que recibí tiene ${limpiar(clave).length} caracteres sin contar espacios en los extremos.)`);
+}
+
+/** Cuenta las filas de cada tabla leyendo el texto del volcado (instantáneo, sin cargarlo). */
+export function contarFilas(sql) {
+  const conteo = {};
+  for (const m of sql.matchAll(/^CREATE TABLE (?:IF NOT EXISTS )?"?([\w]+)"?/gm)) conteo[m[1]] = 0;
+  for (const m of sql.matchAll(/^INSERT INTO "([^"]+)"/gm)) conteo[m[1]] = (conteo[m[1]] ?? 0) + 1;
+  return conteo;
 }
 
 /** Carga un volcado en una base vacía (para comprobarlo) y cuenta las filas de cada tabla. */
@@ -114,7 +132,7 @@ export async function probarRestaurar(sql) {
 async function crearRespaldo() {
   const url = process.env.TURSO_DATABASE_URL;
   if (!url) throw new Error('Falta TURSO_DATABASE_URL.');
-  const clave = process.env.RESPALDO_CLAVE || '';
+  const clave = limpiar(process.env.RESPALDO_CLAVE);
   llaveDe(clave, Buffer.alloc(16));                      // avisa antes de leer nada si la clave no sirve
   const cliente = createClient({ url, authToken: process.env.TURSO_AUTH_TOKEN });
   try {
@@ -133,13 +151,18 @@ async function crearRespaldo() {
   } finally { cliente.close(); }
 }
 
-async function abrirRespaldo(archivo) {
+async function abrirRespaldo(archivo, { probar = false } = {}) {
   if (!archivo) throw new Error('Uso: npm run respaldo:abrir -- respaldos/cerebrito-AAAA-MM-DD.sql.gz.enc');
+  console.log('🔑 Descifrando (tarda unos segundos)…');
   const sql = descifrar(fs.readFileSync(archivo), process.env.RESPALDO_CLAVE || '');
   const salida = archivo.replace(/\.gz\.enc$/, '').replace(/\.enc$/, '') + (archivo.endsWith('.sql.gz.enc') ? '' : '.sql');
   fs.writeFileSync(salida, sql);
-  const conteo = await probarRestaurar(sql);
-  console.log(`✅ Copia abierta y comprobada: ${salida}`);
+  if (!sql.trimEnd().endsWith('COMMIT;')) throw new Error('La copia está incompleta (no termina en COMMIT).');
+  // La prueba completa de restaurar ya se hace cada noche antes de guardar la copia;
+  // aquí solo se cuenta (con --probar se carga entera, puede tardar varios minutos).
+  if (probar) console.log('🧪 Cargando la copia en una base de prueba (puede tardar varios minutos)…');
+  const conteo = probar ? await probarRestaurar(sql) : contarFilas(sql);
+  console.log(`✅ Copia abierta${probar ? ' y restaurada de prueba' : ''}: ${salida}`);
   for (const [t, n] of Object.entries(conteo)) console.log(`   ${t}: ${n}`);
   console.log(`\nPara restaurarla en Turso (crea una base NUEVA; la actual no se toca):\n   turso db create cerebrito-restaurada --from-dump ${salida}`);
   console.log('⚠️  Ese .sql NO está cifrado: tiene datos de las cuentas. Bórralo cuando termines.');
@@ -147,8 +170,9 @@ async function abrirRespaldo(archivo) {
 
 const esPrincipal = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 if (esPrincipal) {
-  const [orden, archivo] = process.argv.slice(2);
-  (orden === 'abrir' ? abrirRespaldo(archivo) : crearRespaldo()).catch(err => {
+  const [orden, ...resto] = process.argv.slice(2);
+  const archivo = resto.find(a => !a.startsWith('--'));
+  (orden === 'abrir' ? abrirRespaldo(archivo, { probar: resto.includes('--probar') }) : crearRespaldo()).catch(err => {
     console.error(`❌ ${err.message}`);
     process.exit(1);
   });
