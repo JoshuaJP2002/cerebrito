@@ -1,0 +1,20 @@
+# Dependabot: revisa cada semana si hay versiones nuevas de las librerías (npm) y de las
+# acciones de GitHub Actions, y abre un pull request para actualizarlas. Tú decides si lo aceptas.
+# Los avisos de seguridad (Dependabot alerts) se activan aparte en Settings → Advanced Security.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    groups:
+      librerias:
+        patterns: ['*']             # un solo pull request con todas las actualizaciones menores
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly

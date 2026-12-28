@@ -82,7 +82,9 @@ const app = crearApp({
   admin: { clave: process.env.ADMIN_CLAVE || '', totp: process.env.ADMIN_TOTP_SECRETO || '', generar, generarEn, validarEn: e => validarEntrada(e, OPCIONES_EN) },
   cuentas: {
     googleClienteId: process.env.GOOGLE_CLIENT_ID || '',
-    premiumLocal: !process.env.RENDER,          // en tu computadora todo es Premium para probar
+    // En tu computadora todo es Premium para probar, SOLO si lo pides con MODO_LOCAL=true (nunca en Render)
+    premiumLocal: process.env.MODO_LOCAL === 'true' && !process.env.RENDER,
+    cookieSegura: Boolean(process.env.RENDER),  // en Render la sesión solo viaja por HTTPS
     correo: crearCorreo({
       apiKey: process.env.RESEND_API_KEY || '',
       remitente: process.env.CORREO_REMITENTE || '',

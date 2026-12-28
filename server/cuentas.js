@@ -209,12 +209,28 @@ function leerCookie(req, nombre) {
   return null;
 }
 const esHttps = req => req.secure || req.get('x-forwarded-proto') === 'https';
-function ponerCookie(req, res, token) {
+// segura = true en producción: la cookie solo viaja por HTTPS siempre, sin depender de cabeceras
+function ponerCookie(req, res, segura, token) {
   res.cookie(COOKIE, token, {
-    httpOnly: true, sameSite: 'lax', secure: esHttps(req), path: '/', maxAge: DIAS_SESION * 24 * 3600 * 1000
+    httpOnly: true, sameSite: 'lax', secure: segura || esHttps(req), path: '/', maxAge: DIAS_SESION * 24 * 3600 * 1000
   });
 }
-const quitarCookie = (req, res) => res.clearCookie(COOKIE, { httpOnly: true, sameSite: 'lax', secure: esHttps(req), path: '/' });
+const quitarCookie = (req, res, segura) => res.clearCookie(COOKIE, { httpOnly: true, sameSite: 'lax', secure: segura || esHttps(req), path: '/' });
+
+/**
+ * Para los contadores en memoria (intentos fallidos, correos pedidos): nunca crecen sin control,
+ * pero tampoco se borran todos de golpe (alguien podría forzar eso para "olvidar" sus bloqueos).
+ * Primero se quitan los vencidos y, si aún sobran, solo los más viejos.
+ */
+export function recortarMapa(mapa, { max = 50_000, vencido = () => false } = {}) {
+  if (mapa.size <= max) return;
+  for (const [k, v] of mapa) if (vencido(v)) mapa.delete(k);
+  let sobran = mapa.size - Math.floor(max * 0.9);
+  for (const k of mapa.keys()) {
+    if (sobran-- <= 0) break;
+    mapa.delete(k);                                     // un Map recorre en orden de llegada: los más viejos primero
+  }
+}
 
 /**
  * @param {object} o
@@ -224,9 +240,10 @@ const quitarCookie = (req, res) => res.clearCookie(COOKIE, { httpOnly: true, sam
  * @param {{ entrar?: number, ventanaMs?: number }} [o.limites]
  */
 // premiumLocal: en tu computadora (localhost) todo es Premium para poder probarlo, igual que en el navegador.
+// Solo con MODO_LOCAL=true en tu .env (nunca en Render). cookieSegura: true en producción.
 // Nunca se activa en Render.
 // pagos: { suscripcionDe, cancelarAntesDeBorrar } de pagos.js (opcional)
-export function crearRutasCuentas({ sql, googleClienteId = '', verificarGoogle = verificarTokenGoogle, correo = crearCorreo(), limites = {}, premiumLocal = false, pagos = null }) {
+export function crearRutasCuentas({ sql, googleClienteId = '', verificarGoogle = verificarTokenGoogle, correo = crearCorreo(), limites = {}, premiumLocal = false, cookieSegura = false, pagos = null }) {
   const datos = crearDatos(sql);
   const r = express.Router();
   r.use(traducirMensajes);              // va primero: también traduce los mensajes de los límites de intentos
@@ -262,7 +279,7 @@ export function crearRutasCuentas({ sql, googleClienteId = '', verificarGoogle =
     const f = fallosPorEmail.get(email);
     if (!f || Date.now() - f.desde > ventanaMs) fallosPorEmail.set(email, { n: 1, desde: Date.now() });
     else f.n++;
-    if (fallosPorEmail.size > 50_000) fallosPorEmail.clear();       // nunca crece sin control
+    recortarMapa(fallosPorEmail, { vencido: v => Date.now() - v.desde > ventanaMs });
   };
 
   // Lee la sesión de la cookie (si existe y es válida)
@@ -283,7 +300,7 @@ export function crearRutasCuentas({ sql, googleClienteId = '', verificarGoogle =
     try {
       const s = await sesionActual(req);
       if (!s) return res.status(401).json({ error: 'sin-sesion', mensaje: 'Inicia sesión para continuar.' });
-      if (s.renovar) ponerCookie(req, res, s.token);       // la cookie también dura 30 días más
+      if (s.renovar) ponerCookie(req, res, cookieSegura, s.token);       // la cookie también dura 30 días más
       req.sesion = s;
       next();
     } catch (err) { next(err); }
@@ -295,7 +312,7 @@ export function crearRutasCuentas({ sql, googleClienteId = '', verificarGoogle =
     if (anterior && anterior.length <= 100) await datos.borrarSesion(huella(anterior));
     const token = nuevoToken();
     await datos.crearSesion(usuarioId, huella(token));
-    ponerCookie(req, res, token);
+    ponerCookie(req, res, cookieSegura, token);
   }
 
   const esLocal = req => ['localhost', '127.0.0.1', '[::1]', '::1'].includes(req.hostname);
@@ -406,7 +423,7 @@ export function crearRutasCuentas({ sql, googleClienteId = '', verificarGoogle =
     const lista = (pedidosPorEmail.get(email) || []).filter(t => ahora - t < 3600_000);
     if (lista.length >= 3) return;
     pedidosPorEmail.set(email, [...lista, ahora]);
-    if (pedidosPorEmail.size > 50_000) pedidosPorEmail.clear();
+    recortarMapa(pedidosPorEmail, { vencido: lista => lista.every(t => Date.now() - t > 3600_000) });
     try {
       const u = await datos.usuarioPorEmail(email);
       if (!u) return;
@@ -454,13 +471,13 @@ export function crearRutasCuentas({ sql, googleClienteId = '', verificarGoogle =
   r.post('/salir', async (req, res) => {
     const token = leerCookie(req, COOKIE);
     if (token) await datos.borrarSesion(huella(token));
-    quitarCookie(req, res);
+    quitarCookie(req, res, cookieSegura);
     res.json({ ok: true });
   });
 
   r.post('/salir-todos', requiereSesion, async (req, res) => {
     await datos.borrarSesiones(req.sesion.usuario.id);
-    quitarCookie(req, res);
+    quitarCookie(req, res, cookieSegura);
     res.json({ ok: true });
   });
 
@@ -490,7 +507,7 @@ export function crearRutasCuentas({ sql, googleClienteId = '', verificarGoogle =
       return res.status(409).json({ error: 'suscripcion-activa', mensaje: 'No pudimos cancelar tu suscripción Premium. Cancélala en «Gestionar mi suscripción» y vuelve a intentarlo.' });
     }
     await datos.borrarUsuario(u.id);
-    quitarCookie(req, res);
+    quitarCookie(req, res, cookieSegura);
     res.json({ ok: true });
   });
 
